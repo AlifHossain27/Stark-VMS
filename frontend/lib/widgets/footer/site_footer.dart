@@ -112,7 +112,7 @@ class SiteFooter extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.input),
               ),
               child: const Icon(
-                Icons.directions_boat_filled,
+                Icons.directions_car_filled,
                 color: AppColors.white,
                 size: 18,
               ),

@@ -1,0 +1,25 @@
+# Build output and caches
+.gradle
+build
+out
+bin
+
+# Secrets and local env files (never bake these into an image)
+.env
+*.env
+.env.*
+
+# IDE / editor files
+.idea
+.vscode
+*.iml
+*.iws
+*.ipr
+.settings
+.project
+.classpath
+.factorypath
+
+# Docs not needed in the image
+HELP.md
+README.md
