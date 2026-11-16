@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/vehicle.dart';
 import 'api_exception.dart';
@@ -9,25 +10,43 @@ class VehicleApiService {
 
   final String baseUrl;
   final http.Client client;
+  final String? Function()? tokenGetter;
+  final VoidCallback? onUnauthorized;
 
   VehicleApiService({
     String? baseUrl,
     http.Client? client,
+    this.tokenGetter,
+    this.onUnauthorized,
   })  : baseUrl = (baseUrl != null && baseUrl.isNotEmpty)
             ? baseUrl
             : (_envBaseUrl.isNotEmpty ? _envBaseUrl : _defaultBaseUrl),
         client = client ?? http.Client();
 
-  Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      };
+  Map<String, String> get _headers {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    final token = tokenGetter?.call();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
+
+  void _checkUnauthorized(int statusCode) {
+    if (statusCode == 401) {
+      onUnauthorized?.call();
+    }
+  }
 
   /// GET /api/vehicles - List all vehicles
   Future<List<Vehicle>> getAll() async {
     final uri = Uri.parse('$baseUrl/api/vehicles');
     try {
-      final response = await client.get(uri, headers: {'Accept': 'application/json'});
+      final response = await client.get(uri, headers: _headers);
+      _checkUnauthorized(response.statusCode);
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body) as List<dynamic>;
         return data
@@ -52,7 +71,8 @@ class VehicleApiService {
   Future<Vehicle> getById(int id) async {
     final uri = Uri.parse('$baseUrl/api/vehicles/$id');
     try {
-      final response = await client.get(uri, headers: {'Accept': 'application/json'});
+      final response = await client.get(uri, headers: _headers);
+      _checkUnauthorized(response.statusCode);
       if (response.statusCode == 200) {
         return Vehicle.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -76,6 +96,7 @@ class VehicleApiService {
         headers: _headers,
         body: jsonEncode(vehicleData),
       );
+      _checkUnauthorized(response.statusCode);
       if (response.statusCode == 201) {
         return Vehicle.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -99,6 +120,7 @@ class VehicleApiService {
         headers: _headers,
         body: jsonEncode(vehicleData),
       );
+      _checkUnauthorized(response.statusCode);
       if (response.statusCode == 200) {
         return Vehicle.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -118,6 +140,7 @@ class VehicleApiService {
     final uri = Uri.parse('$baseUrl/api/vehicles/$id');
     try {
       final response = await client.delete(uri, headers: _headers);
+      _checkUnauthorized(response.statusCode);
       if (response.statusCode == 204) {
         return;
       }

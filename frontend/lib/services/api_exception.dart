@@ -3,11 +3,13 @@ import 'dart:convert';
 class ApiException implements Exception {
   final int statusCode;
   final String message;
+  final String? code;
   final Map<String, String> fieldErrors;
 
   ApiException({
     required this.statusCode,
     required this.message,
+    this.code,
     this.fieldErrors = const {},
   });
 
@@ -16,6 +18,7 @@ class ApiException implements Exception {
       final decoded = jsonDecode(responseBody);
       if (decoded is Map<String, dynamic>) {
         final message = decoded['message'] as String? ?? 'An error occurred';
+        final code = decoded['code'] as String?;
         final rawFieldErrors = decoded['fieldErrors'];
         final Map<String, String> fieldErrors = {};
 
@@ -30,6 +33,7 @@ class ApiException implements Exception {
         return ApiException(
           statusCode: statusCode,
           message: message,
+          code: code,
           fieldErrors: fieldErrors,
         );
       }
@@ -46,5 +50,5 @@ class ApiException implements Exception {
 
   @override
   String toString() =>
-      'ApiException(status: $statusCode, message: $message, fieldErrors: $fieldErrors)';
+      'ApiException(status: $statusCode, code: $code, message: $message, fieldErrors: $fieldErrors)';
 }

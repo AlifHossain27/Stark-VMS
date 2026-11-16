@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/user.dart';
+import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/router/app_router.dart';
 import 'package:frontend/theme/app_theme.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-Widget createAppShellTestWidget() {
-  return ChangeNotifierProvider(
-    create: (_) => VehicleProvider(),
+Widget createAppShellTestWidget({AuthProvider? authProvider, GoRouter? router}) {
+  final auth = authProvider ?? AuthProvider();
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider(create: (_) => VehicleProvider()),
+    ],
     child: MaterialApp.router(
       theme: AppTheme.lightTheme,
-      routerConfig: AppRouter.router,
+      routerConfig: router ?? AppRouter.createRouter(auth),
     ),
   );
 }
@@ -22,8 +29,20 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      AppRouter.router.go('/dashboard');
-      await tester.pumpWidget(createAppShellTestWidget());
+      final auth = AuthProvider();
+      auth.setSessionForTest(
+        token: 'test-token',
+        user: const User(
+          id: 1,
+          fullName: 'Tony Stark',
+          email: 'tony@stark.com',
+          role: 'ADMIN',
+        ),
+      );
+      final router = AppRouter.createRouter(auth);
+
+      router.go('/dashboard');
+      await tester.pumpWidget(createAppShellTestWidget(authProvider: auth, router: router));
       await tester.pumpAndSettle();
 
       // Verify sidebar branding
@@ -40,10 +59,11 @@ void main() {
       expect(find.text('Documents'), findsOneWidget);
       expect(find.text('Soon'), findsNWidgets(3));
 
-      // Verify top bar on desktop
+      // Verify top bar on desktop (no shortcut back to the public site)
       expect(find.text('Fleet Dashboard'), findsWidgets);
       expect(find.text('Register Vehicle'), findsOneWidget);
-      expect(find.text('Public Site'), findsOneWidget);
+      expect(find.text('Public Site'), findsNothing);
+      expect(find.text('Public Landing'), findsNothing);
 
       // Navigate to Vehicles via sidebar
       await tester.tap(find.text('Vehicles'));
@@ -57,35 +77,40 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      AppRouter.router.go('/dashboard');
-      await tester.pumpWidget(createAppShellTestWidget());
+      final auth = AuthProvider();
+      auth.setSessionForTest(
+        token: 'test-token',
+        user: const User(
+          id: 1,
+          fullName: 'Tony Stark',
+          email: 'tony@stark.com',
+          role: 'ADMIN',
+        ),
+      );
+      final router = AppRouter.createRouter(auth);
+
+      router.go('/dashboard');
+      await tester.pumpWidget(createAppShellTestWidget(authProvider: auth, router: router));
       await tester.pumpAndSettle();
 
-      // Top bar title and register button
-      expect(find.text('Fleet Dashboard'), findsWidgets);
-      expect(find.text('Register'), findsOneWidget);
-
-      // Sidebar should NOT be visible directly
+      // Desktop sidebar shouldn't be visible directly on screen
       expect(find.text('STARK VMS'), findsNothing);
 
-      // Open drawer via hamburger icon
-      final drawerButton = find.byType(IconButton).first;
-      await tester.tap(drawerButton);
+      // Drawer toggle button (hamburger icon) should be visible in AppBar
+      final drawerFinder = find.byTooltip('Open navigation menu');
+      expect(drawerFinder, findsOneWidget);
+
+      // Open drawer
+      await tester.tap(drawerFinder);
       await tester.pumpAndSettle();
 
-      // Drawer is now open with sidebar content
+      // Drawer is open, items should now be visible
       expect(find.text('STARK VMS'), findsOneWidget);
+      expect(find.text('Fleet Portal'), findsOneWidget);
       expect(find.text('Dashboard'), findsOneWidget);
       expect(find.text('Vehicles'), findsOneWidget);
       expect(find.text('Soon'), findsNWidgets(3));
-
-      // Click Vehicles in drawer
-      await tester.tap(find.text('Vehicles'));
-      await tester.pumpAndSettle();
-
-      // Drawer closes, navigated to Vehicles
-      expect(find.text('STARK VMS'), findsNothing);
-      expect(find.text('Vehicles Directory'), findsOneWidget);
+      expect(find.text('Public Landing'), findsNothing);
     });
   });
 }

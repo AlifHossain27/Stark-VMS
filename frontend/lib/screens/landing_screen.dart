@@ -158,9 +158,9 @@ class _LandingScreenState extends State<LandingScreen> {
             runSpacing: AppSpacing.s12,
             children: [
               ElevatedButton.icon(
-                onPressed: () => context.go('/dashboard'),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                label: const Text('Go to Dashboard'),
+                onPressed: () => context.go('/register'),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: const Text('Create account'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.white,
                   foregroundColor: AppColors.primary,
@@ -172,9 +172,9 @@ class _LandingScreenState extends State<LandingScreen> {
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: () => context.go('/vehicles'),
-                icon: const Icon(Icons.directions_car_outlined, size: 18),
-                label: const Text('View Vehicles'),
+                onPressed: () => _scrollToKey(_featuresKey),
+                icon: const Icon(Icons.explore_outlined, size: 18),
+                label: const Text('Explore features'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.white,
                   side: const BorderSide(color: AppColors.onDarkRaisedBorder, width: 1.2),
@@ -553,7 +553,7 @@ class _LandingScreenState extends State<LandingScreen> {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
               child: Text(
-                'Access the live fleet dashboard, view registered corporate assets, and manage vehicles today.',
+                'Create a free account to register your fleet, track compliance documents, and manage every asset from one place.',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.body.copyWith(color: AppColors.onDarkSubtle),
               ),
@@ -561,9 +561,9 @@ class _LandingScreenState extends State<LandingScreen> {
             const SizedBox(height: AppSpacing.s24),
             // White-filled CTA on the gradient; Corporate Blue label text.
             ElevatedButton.icon(
-              onPressed: () => context.go('/dashboard'),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-              label: const Text('Open Dashboard'),
+              onPressed: () => context.go('/register'),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              label: const Text('Create your account'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.white,
                 foregroundColor: AppColors.primary,

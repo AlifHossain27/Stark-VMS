@@ -10,8 +10,11 @@ public record ErrorResponse(
         Instant timestamp,
         int status,
         String error,
+        String code,
         String message,
         Map<String, String> fieldErrors
 ) {
+    public ErrorResponse(Instant timestamp, int status, String error, String message, Map<String, String> fieldErrors) {
+        this(timestamp, status, error, null, message, fieldErrors);
+    }
 }
-

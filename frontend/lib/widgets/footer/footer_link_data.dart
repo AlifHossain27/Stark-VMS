@@ -7,7 +7,6 @@ class FooterLinkItem {
   final String? externalUrl;
   final bool isSoon;
   final IconData? icon;
-  final VoidCallback? onCustomTap;
 
   const FooterLinkItem({
     required this.label,
@@ -15,30 +14,30 @@ class FooterLinkItem {
     this.externalUrl,
     this.isSoon = false,
     this.icon,
-    this.onCustomTap,
   });
 }
 
 class FooterLinkData {
   FooterLinkData._();
 
-  static List<FooterLinkItem> getProductLinks({VoidCallback? onOpenRegisterModal}) {
-    return [
-      const FooterLinkItem(
-        label: 'Dashboard',
-        route: '/dashboard',
-        icon: Icons.dashboard_outlined,
-      ),
-      const FooterLinkItem(
-        label: 'Vehicles',
-        route: '/vehicles',
-        icon: Icons.directions_car_outlined,
+  /// Public entry points only. The landing page never exposes authenticated
+  /// features (dashboard, vehicle registry, vehicle registration).
+  static List<FooterLinkItem> getProductLinks() {
+    return const [
+      FooterLinkItem(
+        label: 'Sign in',
+        route: '/login',
+        icon: Icons.login_rounded,
       ),
       FooterLinkItem(
-        label: 'Register Vehicle',
-        route: '/vehicles/new',
-        icon: Icons.add_circle_outline,
-        onCustomTap: onOpenRegisterModal,
+        label: 'Create account',
+        route: '/register',
+        icon: Icons.person_add_alt_1_outlined,
+      ),
+      FooterLinkItem(
+        label: 'Fleet overview',
+        externalUrl: ProjectLinks.aboutUrl,
+        icon: Icons.dashboard_outlined,
       ),
     ];
   }
@@ -63,10 +62,14 @@ class FooterLinkData {
 
   static const List<FooterLinkItem> resourceLinks = [
     FooterLinkItem(
-      label: 'About Stark VMS',
+      label: 'About this project',
       externalUrl: ProjectLinks.aboutUrl,
       icon: Icons.info_outline,
     ),
+    FooterLinkItem(
+      label: 'GitHub Repository',
+      externalUrl: ProjectLinks.githubUrl,
+      icon: Icons.code_rounded,
+    ),
   ];
 }
-

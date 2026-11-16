@@ -91,13 +91,14 @@ class VehicleCard extends StatelessWidget {
                 onPressed: onEdit,
                 visualDensity: VisualDensity.compact,
               ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                tooltip: 'Delete Vehicle',
-                color: AppColors.danger,
-                onPressed: onDelete,
-                visualDensity: VisualDensity.compact,
-              ),
+              if (onDelete != null)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  tooltip: 'Delete Vehicle',
+                  color: AppColors.danger,
+                  onPressed: onDelete,
+                  visualDensity: VisualDensity.compact,
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.s12),

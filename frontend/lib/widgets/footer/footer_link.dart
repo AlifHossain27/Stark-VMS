@@ -24,11 +24,6 @@ class _FooterLinkState extends State<FooterLink> {
   void _handleTap() {
     if (widget.item.isSoon) return;
 
-    if (widget.item.onCustomTap != null) {
-      widget.item.onCustomTap!();
-      return;
-    }
-
     if (widget.item.route != null) {
       context.go(widget.item.route!);
       return;

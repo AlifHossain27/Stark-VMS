@@ -54,31 +54,35 @@ class LandingNavBar extends StatelessWidget {
           child: Row(
             children: [
               // Wordmark & Logo
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.s8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(AppRadius.input),
+              InkWell(
+                onTap: () => context.go('/'),
+                borderRadius: BorderRadius.circular(AppRadius.input),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.s8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(AppRadius.input),
+                      ),
+                      child: const Icon(
+                        Icons.directions_boat_filled,
+                        color: AppColors.white,
+                        size: 20,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.directions_boat_filled,
-                      color: AppColors.white,
-                      size: 20,
+                    const SizedBox(width: AppSpacing.s8),
+                    Text(
+                      'STARK VMS',
+                      style: AppTextStyles.h3.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.s8),
-                  Text(
-                    'STARK VMS',
-                    style: AppTextStyles.h3.copyWith(
-                      color: AppColors.white,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const Spacer(),
 
@@ -109,13 +113,22 @@ class LandingNavBar extends StatelessWidget {
                 const SizedBox(width: AppSpacing.s8),
               ],
 
-              // CTA Button (white fill + primary text on the Deep Blue bar;
-              // the filled Corporate Blue primary stays reserved for the
-              // hero section's single primary action)
-              ElevatedButton.icon(
-                onPressed: () => context.go('/dashboard'),
-                icon: const Icon(Icons.dashboard_rounded, size: 16),
-                label: const Text('Open Dashboard'),
+              // CTA actions are public only: the landing page never links to
+              // authenticated features such as the dashboard or vehicle list.
+              TextButton(
+                onPressed: () => context.go('/login'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+                ),
+                child: Text(
+                  'Sign in',
+                  style: AppTextStyles.button.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.s8),
+              ElevatedButton(
+                onPressed: () => context.go('/register'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.white,
                   foregroundColor: AppColors.primary,
@@ -124,6 +137,7 @@ class LandingNavBar extends StatelessWidget {
                     vertical: AppSpacing.s12,
                   ),
                 ),
+                child: const Text('Get started'),
               ),
             ],
           ),

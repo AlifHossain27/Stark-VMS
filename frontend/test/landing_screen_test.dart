@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/router/app_router.dart';
 import 'package:frontend/theme/app_theme.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-Widget createLandingTestWidget() {
-  return ChangeNotifierProvider(
-    create: (_) => VehicleProvider(),
+Widget createLandingTestWidget({AuthProvider? authProvider, GoRouter? router}) {
+  final auth = authProvider ?? AuthProvider();
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider(create: (_) => VehicleProvider()),
+    ],
     child: MaterialApp.router(
       theme: AppTheme.lightTheme,
-      routerConfig: AppRouter.router,
+      routerConfig: router ?? AppRouter.createRouter(auth),
     ),
   );
 }
@@ -26,16 +32,17 @@ void main() {
       await tester.pumpWidget(createLandingTestWidget());
       await tester.pumpAndSettle();
 
-      // 1. Top Bar
+      // 1. Top Bar (public auth actions only)
       expect(find.text('STARK VMS'), findsWidgets);
       expect(find.text('Features'), findsOneWidget);
       expect(find.text('How It Works'), findsOneWidget);
-      expect(find.text('Open Dashboard'), findsWidgets);
+      expect(find.text('Get started'), findsWidgets);
+      expect(find.text('Sign in'), findsWidgets);
 
       // 2. Hero Section
       expect(find.text('Enterprise Fleet Control Built for Stark Group'), findsOneWidget);
-      expect(find.text('Go to Dashboard'), findsOneWidget);
-      expect(find.text('View Vehicles'), findsOneWidget);
+      expect(find.text('Create account'), findsWidgets);
+      expect(find.text('Explore features'), findsOneWidget);
 
       // 3. Stats Strip (3 text-only value statements, no fake numbers)
       expect(find.text('Track every vehicle'), findsOneWidget);
@@ -64,32 +71,39 @@ void main() {
       // 7. Footer
       expect(find.textContaining('Stark Group VMS'), findsWidgets);
       expect(find.text('Back to top'), findsOneWidget);
+
+      // 8. No authenticated feature is reachable from the public landing page.
+      expect(find.text('Open Dashboard'), findsNothing);
+      expect(find.text('Go to Dashboard'), findsNothing);
+      expect(find.text('View Vehicles'), findsNothing);
+      expect(find.text('Dashboard'), findsNothing);
+      expect(find.text('Vehicles'), findsNothing);
+      expect(find.text('Register Vehicle'), findsNothing);
     });
 
-    testWidgets('hero buttons navigate to /dashboard and /vehicles', (tester) async {
+    testWidgets('landing page only links to public sign in and register routes', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      AppRouter.router.go('/');
-      await tester.pumpWidget(createLandingTestWidget());
+      final auth = AuthProvider();
+      final router = AppRouter.createRouter(auth);
+
+      router.go('/');
+      await tester.pumpWidget(createLandingTestWidget(authProvider: auth, router: router));
       await tester.pumpAndSettle();
 
-      // Click Go to Dashboard
-      await tester.tap(find.text('Go to Dashboard'));
+      // Hero primary action opens the public registration screen.
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
       await tester.pumpAndSettle();
+      expect(find.text('Create your account'), findsOneWidget);
 
-      expect(find.text('Fleet Dashboard'), findsWidgets);
-
-      // Go back to landing
-      AppRouter.router.go('/');
+      // Back to landing, the nav "Sign in" action opens the public login screen.
+      router.go('/');
       await tester.pumpAndSettle();
-
-      // Click View Vehicles
-      await tester.tap(find.text('View Vehicles'));
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Vehicles Directory'), findsWidgets);
+      expect(find.text('Sign in to your account'), findsOneWidget);
     });
   });
 }

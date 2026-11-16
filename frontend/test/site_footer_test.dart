@@ -21,12 +21,12 @@ Widget createFooterTestWidget({
         ),
       ),
       GoRoute(
-        path: '/dashboard',
-        builder: (context, state) => const Scaffold(body: Text('Target Dashboard')),
+        path: '/login',
+        builder: (context, state) => const Scaffold(body: Text('Target Login')),
       ),
       GoRoute(
-        path: '/vehicles',
-        builder: (context, state) => const Scaffold(body: Text('Target Vehicles')),
+        path: '/register',
+        builder: (context, state) => const Scaffold(body: Text('Target Register')),
       ),
     ],
   );
@@ -53,13 +53,18 @@ void main() {
         find.textContaining('Enterprise fleet control, vehicle asset tracking'),
         findsOneWidget,
       );
-      expect(find.text('Open Dashboard'), findsOneWidget);
+      expect(find.text('Get started'), findsOneWidget);
 
-      // 2. Product Column
-      expect(find.text('PRODUCT'), findsOneWidget);
-      expect(find.text('Dashboard'), findsOneWidget);
-      expect(find.text('Vehicles'), findsOneWidget);
-      expect(find.text('Register Vehicle'), findsOneWidget);
+      // 2. Get Started Column (public auth links only)
+      expect(find.text('GET STARTED'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Create account'), findsOneWidget);
+      expect(find.text('Fleet overview'), findsOneWidget);
+
+      // No authenticated feature links are exposed
+      expect(find.text('Dashboard'), findsNothing);
+      expect(find.text('Vehicles'), findsNothing);
+      expect(find.text('Register Vehicle'), findsNothing);
 
       // 3. Features Column with Soon Badges
       expect(find.text('FEATURES'), findsOneWidget);
@@ -71,7 +76,6 @@ void main() {
       // 4. Resources Column
       expect(find.text('RESOURCES'), findsOneWidget);
       expect(find.text('About this project'), findsOneWidget);
-      expect(find.text('Course / Assignment'), findsOneWidget);
       expect(find.text('GitHub Repository'), findsOneWidget);
 
       // 5. Bottom Bar
@@ -114,7 +118,7 @@ void main() {
       expect(scrolledToTop, isTrue);
     });
 
-    testWidgets('navigates to dashboard from Open Dashboard button', (tester) async {
+    testWidgets('navigates to register from Create account link', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -122,10 +126,24 @@ void main() {
       await tester.pumpWidget(createFooterTestWidget());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Open Dashboard'));
+      await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Target Dashboard'), findsOneWidget);
+      expect(find.text('Target Register'), findsOneWidget);
+    });
+
+    testWidgets('navigates to login from Sign in link', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(createFooterTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Target Login'), findsOneWidget);
     });
 
     testWidgets('renders cleanly on tablet (800px) and mobile (390px) without overflow', (tester) async {
@@ -137,7 +155,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('STARK VMS'), findsOneWidget);
-      expect(find.text('PRODUCT'), findsOneWidget);
+      expect(find.text('GET STARTED'), findsOneWidget);
       expect(find.text('FEATURES'), findsOneWidget);
       expect(find.text('RESOURCES'), findsOneWidget);
 
@@ -149,7 +167,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('STARK VMS'), findsOneWidget);
-      expect(find.text('PRODUCT'), findsOneWidget);
+      expect(find.text('GET STARTED'), findsOneWidget);
       expect(find.text('FEATURES'), findsOneWidget);
       expect(find.text('RESOURCES'), findsOneWidget);
       expect(find.text('Back to top'), findsOneWidget);

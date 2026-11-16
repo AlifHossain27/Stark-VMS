@@ -6,11 +6,18 @@ import com.example.backend.entity.VehicleStatus;
 import com.example.backend.entity.VehicleType;
 import com.example.backend.exception.DuplicateResourceException;
 import com.example.backend.exception.ResourceNotFoundException;
+import com.example.backend.security.JwtProperties;
+import com.example.backend.security.RestAccessDeniedHandler;
+import com.example.backend.security.RestAuthenticationEntryPoint;
+import com.example.backend.security.SecurityConfig;
 import com.example.backend.service.VehicleService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,17 +28,35 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(VehicleController.class)
+@Import({SecurityConfig.class, JwtProperties.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
 class VehicleControllerTest {
+
+    private static final JwtRequestPostProcessor USER_JWT =
+            jwt().jwt(b -> b.claim("email", "user@stark.com").claim("role", "USER"))
+                 .authorities(new SimpleGrantedAuthority("ROLE_USER"));
+
+    private static final JwtRequestPostProcessor ADMIN_JWT =
+            jwt().jwt(b -> b.claim("email", "admin@stark.com").claim("role", "ADMIN"))
+                 .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
     private VehicleService vehicleService;
+
+    @Test
+    void getAllVehicles_unauthenticated_shouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/vehicles")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
 
     @Test
     void getAllVehicles_shouldReturn200AndJsonArray() throws Exception {
@@ -50,6 +75,7 @@ class VehicleControllerTest {
         when(vehicleService.getAllVehicles()).thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -79,6 +105,7 @@ class VehicleControllerTest {
         when(vehicleService.getVehicleById(1L)).thenReturn(response);
 
         mockMvc.perform(get("/api/vehicles/1")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
@@ -92,6 +119,7 @@ class VehicleControllerTest {
                 .thenThrow(new ResourceNotFoundException("Vehicle not found with id 99"));
 
         mockMvc.perform(get("/api/vehicles/99")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
@@ -125,6 +153,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isCreated())
@@ -145,6 +174,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -165,6 +195,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -186,6 +217,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -212,6 +244,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isConflict())
@@ -247,6 +280,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(put("/api/vehicles/1")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isOk())
@@ -275,6 +309,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(put("/api/vehicles/1")
+                        .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isConflict())
@@ -282,11 +317,25 @@ class VehicleControllerTest {
     }
 
     @Test
-    void deleteVehicle_success_shouldReturn204() throws Exception {
+    void deleteVehicle_asUser_shouldReturn403() throws Exception {
+        mockMvc.perform(delete("/api/vehicles/1")
+                        .with(USER_JWT))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        verify(vehicleService, never()).deleteVehicle(any());
+    }
+
+    @Test
+    void deleteVehicle_asAdmin_shouldReturn204() throws Exception {
         doNothing().when(vehicleService).deleteVehicle(1L);
 
-        mockMvc.perform(delete("/api/vehicles/1"))
+        mockMvc.perform(delete("/api/vehicles/1")
+                        .with(ADMIN_JWT))
                 .andExpect(status().isNoContent());
+
+        verify(vehicleService).deleteVehicle(1L);
     }
 
     @Test
@@ -294,7 +343,8 @@ class VehicleControllerTest {
         doThrow(new ResourceNotFoundException("Vehicle not found with id 99"))
                 .when(vehicleService).deleteVehicle(99L);
 
-        mockMvc.perform(delete("/api/vehicles/99"))
+        mockMvc.perform(delete("/api/vehicles/99")
+                        .with(ADMIN_JWT))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }

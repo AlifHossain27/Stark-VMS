@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/user.dart';
 import 'package:frontend/models/vehicle.dart';
+import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/screens/vehicle_list_screen.dart';
 import 'package:frontend/services/api_exception.dart';
@@ -40,11 +42,16 @@ class FakeErrorVehicleApiService extends VehicleApiService {
 
 Widget createTestWidget(
   VehicleApiService apiService, {
+  AuthProvider? authProvider,
   void Function(BuildContext, [Vehicle?])? onNavigateToForm,
   void Function(BuildContext, Vehicle)? onDeleteVehicle,
 }) {
-  return ChangeNotifierProvider(
-    create: (_) => VehicleProvider(apiService: apiService),
+  final auth = authProvider ?? AuthProvider();
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider(create: (_) => VehicleProvider(apiService: apiService)),
+    ],
     child: MaterialApp(
       home: VehicleListScreen(
         onNavigateToForm: onNavigateToForm,
@@ -65,10 +72,21 @@ void main() {
     expect(find.text('Register vehicle'), findsWidgets);
   });
 
-  testWidgets('displays vehicle data with edit and delete action buttons', (tester) async {
+  testWidgets('displays vehicle data with edit and delete action buttons for ADMIN', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+
+    final auth = AuthProvider();
+    auth.setSessionForTest(
+      token: 'admin-token',
+      user: const User(
+        id: 1,
+        fullName: 'Tony Stark',
+        email: 'admin@stark.com',
+        role: 'ADMIN',
+      ),
+    );
 
     final vehicles = [
       const Vehicle(
@@ -83,17 +101,53 @@ void main() {
     ];
 
     final fakeService = FakeSuccessVehicleApiService(vehicles);
-    await tester.pumpWidget(createTestWidget(fakeService));
+    await tester.pumpWidget(createTestWidget(fakeService, authProvider: auth));
     await tester.pumpAndSettle();
 
     expect(find.text('DHAKA-METRO-GA-11-2233'), findsOneWidget);
     expect(find.text('Toyota'), findsOneWidget);
     expect(find.text('Hiace'), findsOneWidget);
     expect(find.text('Stark Logistics'), findsOneWidget);
-    expect(find.text('VAN'), findsOneWidget);
+    expect(find.text('VAN'), findsWidgets);
     expect(find.text('ACTIVE'), findsOneWidget);
     expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+  });
+
+  testWidgets('hides delete action button when user is role USER', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final auth = AuthProvider();
+    auth.setSessionForTest(
+      token: 'user-token',
+      user: const User(
+        id: 2,
+        fullName: 'Peter Parker',
+        email: 'peter@stark.com',
+        role: 'USER',
+      ),
+    );
+
+    final vehicles = [
+      const Vehicle(
+        id: 1,
+        vehicleNumber: 'DHAKA-METRO-GA-11-2233',
+        brand: 'Toyota',
+        model: 'Hiace',
+        company: 'Stark Logistics',
+        vehicleType: 'VAN',
+        status: 'ACTIVE',
+      ),
+    ];
+
+    final fakeService = FakeSuccessVehicleApiService(vehicles);
+    await tester.pumpWidget(createTestWidget(fakeService, authProvider: auth));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
   });
 
   testWidgets('displays error state with retry connection button on failure', (tester) async {

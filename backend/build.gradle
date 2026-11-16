@@ -21,10 +21,13 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
 	runtimeOnly 'com.h2database:h2'
 	runtimeOnly 'org.postgresql:postgresql'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.security:spring-security-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -33,7 +36,7 @@ tasks.named('test') {
 }
 
 tasks.named('bootRun') {
-	def envFile = file('.env').exists() ? file('.env') : (file('../.env').exists() ? file('../.env') : null)
+	def envFile = file('.env').exists() ? file('.env') : null
 	if (envFile) {
 		envFile.readLines().each { line ->
 			line = line.trim()

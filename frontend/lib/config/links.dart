@@ -2,12 +2,9 @@ class ProjectLinks {
   ProjectLinks._();
 
   /// GitHub repository URL. Replace with your actual repository link when ready.
-  static const String githubUrl = 'https://github.com/stark-group/vms';
-
-  /// Course / Assignment specification or syllabus link.
-  static const String courseUrl = 'https://github.com/stark-group/vms#readme';
+  static const String githubUrl = 'https://github.com/AlifHossain27/Stark-VMS';
 
   /// Project documentation / about overview link.
-  static const String aboutUrl = 'https://github.com/stark-group/vms/blob/main/docs/requirements.md';
+  static const String aboutUrl = 'https://github.com/AlifHossain27/Stark-VMS';
 }
 

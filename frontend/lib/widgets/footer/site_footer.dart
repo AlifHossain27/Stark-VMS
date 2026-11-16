@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
-import '../vehicle_form_dialog.dart';
 import 'back_to_top_button.dart';
 import 'footer_link_data.dart';
 import 'footer_link_group.dart';
@@ -27,9 +26,7 @@ class SiteFooter extends StatelessWidget {
     final isMobile = screenWidth < 600;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    final productLinks = FooterLinkData.getProductLinks(
-      onOpenRegisterModal: () => VehicleFormDialog.show(context),
-    );
+    final productLinks = FooterLinkData.getProductLinks();
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,9 +138,9 @@ class SiteFooter extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.s16),
         OutlinedButton.icon(
-          onPressed: () => context.go('/dashboard'),
-          icon: const Icon(Icons.dashboard_outlined, size: 16),
-          label: const Text('Open Dashboard'),
+          onPressed: () => context.go('/register'),
+          icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+          label: const Text('Get started'),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.white,
             side: BorderSide(color: AppColors.onDarkBorder),
@@ -170,7 +167,7 @@ class SiteFooter extends StatelessWidget {
         Expanded(
           flex: 2,
           child: FooterLinkGroup(
-            title: 'Product',
+            title: 'Get Started',
             links: productLinks,
           ),
         ),
@@ -204,7 +201,7 @@ class SiteFooter extends StatelessWidget {
             const SizedBox(width: AppSpacing.s32),
             Expanded(
               child: FooterLinkGroup(
-                title: 'Product',
+                title: 'Get Started',
                 links: productLinks,
               ),
             ),
@@ -244,7 +241,7 @@ class SiteFooter extends StatelessWidget {
           children: [
             Expanded(
               child: FooterLinkGroup(
-                title: 'Product',
+                title: 'Get Started',
                 links: productLinks,
               ),
             ),

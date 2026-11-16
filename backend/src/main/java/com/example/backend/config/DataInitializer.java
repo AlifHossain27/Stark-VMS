@@ -4,6 +4,7 @@ import com.example.backend.entity.Vehicle;
 import com.example.backend.entity.VehicleStatus;
 import com.example.backend.entity.VehicleType;
 import com.example.backend.repository.VehicleRepository;
+import com.example.backend.service.AuthService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,8 +15,10 @@ import java.util.List;
 public class DataInitializer {
 
     @Bean
-    public CommandLineRunner initDatabase(VehicleRepository vehicleRepository) {
+    public CommandLineRunner initDatabase(VehicleRepository vehicleRepository, AuthService authService) {
         return args -> {
+            authService.seedAdminIfConfigured();
+
             if (vehicleRepository.count() == 0) {
                 Vehicle v1 = new Vehicle(
                         "DHAKA-METRO-GA-11-2233",

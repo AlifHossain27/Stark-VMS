@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/vehicle.dart';
+import '../providers/auth_provider.dart';
 import '../providers/vehicle_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -444,13 +445,15 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
       );
     }
 
+    final isAdmin = context.watch<AuthProvider?>()?.isAdmin ?? false;
+
     // Modern Responsive Data Display
     return isDesktop
-        ? _buildModernDesktopTable(context, vehicles)
-        : _buildModernCardList(context, vehicles);
+        ? _buildModernDesktopTable(context, vehicles, isAdmin)
+        : _buildModernCardList(context, vehicles, isAdmin);
   }
 
-  Widget _buildModernDesktopTable(BuildContext context, List<Vehicle> vehicles) {
+  Widget _buildModernDesktopTable(BuildContext context, List<Vehicle> vehicles, bool isAdmin) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -569,14 +572,16 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                                 hoverColor: AppColors.primaryTint,
                                 onPressed: () => _openFormModal(context, v),
                               ),
-                              const SizedBox(width: AppSpacing.s4),
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                tooltip: 'Delete Vehicle',
-                                color: AppColors.danger,
-                                hoverColor: AppColors.dangerTint,
-                                onPressed: () => _handleDelete(context, v),
-                              ),
+                              if (isAdmin) ...[
+                                const SizedBox(width: AppSpacing.s4),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                  tooltip: 'Delete Vehicle',
+                                  color: AppColors.danger,
+                                  hoverColor: AppColors.dangerTint,
+                                  onPressed: () => _handleDelete(context, v),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -592,13 +597,13 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     );
   }
 
-  Widget _buildModernCardList(BuildContext context, List<Vehicle> vehicles) {
+  Widget _buildModernCardList(BuildContext context, List<Vehicle> vehicles, bool isAdmin) {
     return Column(
       children: vehicles.map((v) {
         return VehicleCard(
           vehicle: v,
           onEdit: () => _openFormModal(context, v),
-          onDelete: () => _handleDelete(context, v),
+          onDelete: isAdmin ? () => _handleDelete(context, v) : null,
         );
       }).toList(),
     );
