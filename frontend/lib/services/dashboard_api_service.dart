@@ -21,7 +21,7 @@ class DashboardApiService {
           onSlowStateChanged: onSlowStateChanged,
         );
 
-  /// GET /api/dashboard/summary (ADMIN, USER)
+  /// GET /api/dashboard/summary (ADMIN)
   Future<DashboardSummary> getSummary() async {
     final response = await _api.get('/api/dashboard/summary');
     if (response.statusCode == 200) {

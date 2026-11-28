@@ -101,11 +101,8 @@ class DashboardControllerTest {
     }
 
     @Test
-    void getSummary_user_returns200() throws Exception {
-        when(dashboardService.getSummary()).thenReturn(sampleDashboard());
-
+    void getSummary_user_returns403() throws Exception {
         mockMvc.perform(get("/api/dashboard/summary").with(USER_JWT))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.vehicles.total").value(42));
+                .andExpect(status().isForbidden());
     }
 }

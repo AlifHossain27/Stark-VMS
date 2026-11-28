@@ -111,6 +111,29 @@ void main() {
       expect(find.text('Vehicles Directory'), findsWidgets);
     });
 
+    testWidgets('USER cannot visit /dashboard or /alerts', (tester) async {
+      for (final location in const ['/dashboard', '/alerts']) {
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'valid-token',
+          user: const User(
+            id: 2,
+            fullName: 'Peter Parker',
+            email: 'peter@stark.com',
+            role: 'USER',
+          ),
+        );
+        final router = AppRouter.createRouter(auth);
+        router.go(location);
+        await tester.pumpWidget(
+          createRouterTestApp(router: router, authProvider: auth),
+        );
+        await tester.pumpAndSettle();
+
+        expect(router.state.matchedLocation, '/vehicles');
+      }
+    });
+
     testWidgets('/vehicles/new is retired and redirects to the dashboard',
         (tester) async {
       final auth = AuthProvider();

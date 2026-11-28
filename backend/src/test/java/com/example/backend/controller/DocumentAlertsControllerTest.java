@@ -142,23 +142,9 @@ class DocumentAlertsControllerTest {
     }
 
     @Test
-    void getAlerts_user_expiringSoon_returns200() throws Exception {
-        PagedResponse<DocumentResponse> page = new PagedResponse<>(
-                List.of(sampleResponse(2L, 20L, LicenseExpiryStatus.EXPIRING_SOON)),
-                0,
-                20,
-                1L,
-                1,
-                true,
-                true
-        );
-        when(vehicleDocumentService.getAlerts(eq(LicenseExpiryStatus.EXPIRING_SOON), any(Pageable.class)))
-                .thenReturn(page);
-
+    void getAlerts_user_returns403() throws Exception {
         mockMvc.perform(get("/api/documents/alerts?status=EXPIRING_SOON").with(USER_JWT))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].id").value(2))
-                .andExpect(jsonPath("$.content[0].expiryStatus").value("EXPIRING_SOON"));
+                .andExpect(status().isForbidden());
     }
 
     @Test

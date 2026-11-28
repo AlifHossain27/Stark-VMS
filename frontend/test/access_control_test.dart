@@ -14,10 +14,10 @@ void main() {
 
       // USER role
       (role: 'USER', route: '/', expected: true),
-      (role: 'USER', route: '/dashboard', expected: true),
+      (role: 'USER', route: '/dashboard', expected: false),
       (role: 'USER', route: '/vehicles', expected: true),
       (role: 'USER', route: '/vehicles/12', expected: true),
-      (role: 'USER', route: '/alerts', expected: true),
+      (role: 'USER', route: '/alerts', expected: false),
       (role: 'USER', route: '/vehicles/new', expected: false),
       (role: 'USER', route: '/vehicles/12/edit', expected: false),
       (role: 'USER', route: '/drivers', expected: false),
@@ -72,15 +72,32 @@ void main() {
       expect(decision.location, '/login?from=%2Fvehicles%2F5');
     });
 
-    test('authenticated USER on /drivers redirects to /dashboard with denied message', () {
+    test('authenticated USER on /drivers redirects to /vehicles with denied message', () {
       final decision = AccessControl.evaluateRedirect(
         isAuthenticated: true,
         role: 'USER',
         matchedLocation: '/drivers',
         fullUri: '/drivers',
       );
-      expect(decision.location, '/dashboard');
+      expect(decision.location, '/vehicles');
       expect(decision.deniedMessage, isNotNull);
+    });
+
+    for (final route in const ['/dashboard', '/alerts']) {
+      test('authenticated USER on $route redirects to /vehicles', () {
+        final decision = AccessControl.evaluateRedirect(
+          isAuthenticated: true,
+          role: 'USER',
+          matchedLocation: route,
+          fullUri: route,
+        );
+        expect(decision.location, '/vehicles');
+        expect(decision.deniedMessage, isNotNull);
+      });
+    }
+
+    test('default home for USER is /vehicles', () {
+      expect(AccessControl.defaultHomeForRole('USER'), '/vehicles');
     });
 
     test('authenticated DRIVER on /vehicles redirects to /driver/profile', () {
@@ -101,9 +118,9 @@ void main() {
       expect(items.where((e) => e.showPendingBadge).single.route, '/drivers');
     });
 
-    test('USER has 3 items without Drivers', () {
+    test('USER has only the Vehicles item', () {
       final items = AccessControl.navItemsForRole('USER');
-      expect(items.map((e) => e.route), ['/dashboard', '/vehicles', '/alerts']);
+      expect(items.map((e) => e.route), ['/vehicles']);
     });
 
     test('DRIVER has My profile only when unassigned, plus My vehicle when assigned', () {

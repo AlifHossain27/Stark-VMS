@@ -72,15 +72,15 @@ public class SecurityConfig {
                         // Presign upload: ADMIN and DRIVER
                         .requestMatchers(HttpMethod.POST, "/api/uploads/presign").hasAnyRole("ADMIN", "DRIVER")
 
-                        // Dashboard summary: ADMIN and USER
-                        .requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasAnyRole("ADMIN", "USER")
+                        // Dashboard summary: ADMIN only
+                        .requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasRole("ADMIN")
 
                         // Vehicle maintenance: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
                         .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasAnyRole("ADMIN", "USER", "DRIVER")
                         .requestMatchers("/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasRole("ADMIN")
 
-                        // Document alerts: ADMIN and USER
-                        .requestMatchers(HttpMethod.GET, "/api/documents/alerts").hasAnyRole("ADMIN", "USER")
+                        // Document alerts: ADMIN only
+                        .requestMatchers(HttpMethod.GET, "/api/documents/alerts").hasRole("ADMIN")
 
                         // Vehicle documents: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
                         .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/documents", "/api/vehicles/{vehicleId}/documents/**").hasAnyRole("ADMIN", "USER", "DRIVER")

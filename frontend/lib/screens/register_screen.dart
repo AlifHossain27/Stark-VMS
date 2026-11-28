@@ -61,7 +61,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (_registerAsDriver) {
         context.go('/driver/profile');
       } else {
-        context.go('/dashboard');
+        context.go('/vehicles');
       }
     }
   }

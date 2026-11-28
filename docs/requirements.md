@@ -15,7 +15,7 @@ Flutter Web (frontend), Java + Spring Boot (backend), SQL database, REST APIs, G
 | Role | Who | Can do |
 |---|---|---|
 | ADMIN | Seeded from env (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) | Everything: create/update/delete vehicles, documents, maintenance and drivers; verify or reject drivers; see all data |
-| USER | Registers without the driver checkbox | Read-only: vehicle list and details, documents, maintenance history, alerts, dashboard |
+| USER | Registers without the driver checkbox | Read-only: vehicle list and details, documents, maintenance history |
 | DRIVER | Registers with the driver checkbox | Manage own driver profile; read-only access to the one vehicle assigned to them (details, documents, maintenance) |
 
 The full endpoint-by-role matrix is in `docs/api-contract.md` and is the source of truth. Rules:
@@ -27,12 +27,12 @@ The full endpoint-by-role matrix is in `docs/api-contract.md` and is the source 
 
 ## Registration and onboarding flow
 1. Register with full name, email, password and an "I am a driver" checkbox. The account is active immediately and the user is logged in (no email verification).
-2. **Checkbox not marked:** role `USER`, redirected to the dashboard.
+2. **Checkbox not marked:** role `USER`, redirected to the vehicle list.
 3. **Checkbox marked:** role `DRIVER`, redirected to the driver profile page to enter all driver data: full name, phone, date of birth (18+), address, license number, license expiry date, and a **profile picture** (required; every driver has one).
 4. Submitting sets the profile to `PENDING`. The driver sees a "waiting for admin verification" state.
 5. The admin reviews all the driver's data and verifies it (`VERIFIED`) or rejects it with a reason (`REJECTED`). A rejected driver edits the profile and resubmits.
 6. Only `VERIFIED` drivers appear in the admin's driver dropdown when adding or editing a vehicle ("None" is also an option).
-7. After login, redirect by role: ADMIN and USER to `/dashboard`; DRIVER to `/driver/profile` (which also shows "My vehicle" once assigned and verified).
+7. After login, redirect by role: ADMIN to `/dashboard`; USER to `/vehicles`; DRIVER to `/driver/profile` (which also shows "My vehicle" once assigned and verified).
 8. Admins can also create driver profiles directly (no login account, verified immediately) so the course's driver CRUD is complete.
 
 ## Data model

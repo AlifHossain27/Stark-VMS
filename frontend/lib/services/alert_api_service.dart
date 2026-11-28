@@ -22,7 +22,7 @@ class AlertApiService {
           onSlowStateChanged: onSlowStateChanged,
         );
 
-  /// GET /api/documents/alerts (ADMIN, USER)
+  /// GET /api/documents/alerts (ADMIN)
   Future<PageResponse<VehicleDocument>> getAlerts({
     String? status,
     int page = 0,

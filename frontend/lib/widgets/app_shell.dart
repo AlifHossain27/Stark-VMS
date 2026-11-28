@@ -188,15 +188,14 @@ class AppShell extends StatelessWidget {
               horizontal: AppSpacing.s24,
               vertical: AppSpacing.s8,
             ),
-            color: auth.bannerIsError ? AppColors.surface : AppColors.primaryTint,
-            decoration: auth.bannerIsError
-                ? const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(
+            decoration: BoxDecoration(
+              color: auth.bannerIsError ? AppColors.surface : AppColors.primaryTint,
+              border: auth.bannerIsError
+                  ? const Border(
                       bottom: BorderSide(color: AppColors.danger),
-                    ),
-                  )
-                : null,
+                    )
+                  : null,
+            ),
             child: Row(
               children: [
                 Icon(

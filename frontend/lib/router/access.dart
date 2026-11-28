@@ -60,10 +60,15 @@ class AccessControl {
 
   static String defaultHomeForRole(String? roleString) {
     final role = AppRole.fromString(roleString);
-    if (role == AppRole.driver) {
-      return '/driver/profile';
+    switch (role) {
+      case AppRole.driver:
+        return '/driver/profile';
+      case AppRole.user:
+        return '/vehicles';
+      case AppRole.admin:
+      case null:
+        return '/dashboard';
     }
-    return '/dashboard';
   }
 
   static bool canAccess(String? roleString, String location) {
@@ -80,11 +85,13 @@ class AccessControl {
       return role == AppRole.driver;
     }
 
-    // ADMIN & USER shared routes
-    if (path == '/dashboard' ||
-        path == '/vehicles' ||
-        path == '/alerts' ||
-        _vehicleDetailPattern.hasMatch(path)) {
+    // ADMIN-only routes
+    if (path == '/dashboard' || path == '/alerts') {
+      return role == AppRole.admin;
+    }
+
+    // Vehicle routes shared by ADMIN and USER
+    if (path == '/vehicles' || _vehicleDetailPattern.hasMatch(path)) {
       return role == AppRole.admin || role == AppRole.user;
     }
 
@@ -121,7 +128,7 @@ class AccessControl {
       final appRole = AppRole.fromString(role);
       if (appRole == AppRole.user) {
         return const RedirectDecision(
-          location: '/dashboard',
+          location: '/vehicles',
           deniedMessage: 'You do not have permission to access that page.',
         );
       }
@@ -164,19 +171,9 @@ class AccessControl {
       case AppRole.user:
         return const [
           NavItem(
-            route: '/dashboard',
-            label: 'Dashboard',
-            icon: Icons.dashboard_outlined,
-          ),
-          NavItem(
             route: '/vehicles',
             label: 'Vehicles',
             icon: Icons.directions_car_outlined,
-          ),
-          NavItem(
-            route: '/alerts',
-            label: 'Document alerts',
-            icon: Icons.notifications_active_outlined,
           ),
         ];
       case AppRole.driver:

@@ -11,7 +11,7 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 
 ### Roles
 - `ADMIN`: full access. Only admins create, update or delete vehicles, documents, maintenance records and drivers, and only admins verify drivers.
-- `USER`: read-only on vehicles, documents, maintenance and the dashboard.
+- `USER`: read-only on vehicles, documents and maintenance; no dashboard or document alerts.
 - `DRIVER`: manages their own driver profile; read-only access to the one vehicle assigned to them (its details, documents and maintenance).
 
 ### Permission matrix
@@ -27,8 +27,8 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 | `POST`, `PUT`, `DELETE` on `/api/vehicles/{id}/documents` | yes | no | no |
 | `GET /api/vehicles/{id}/maintenance` (list, one, summary) | yes | yes | assigned only |
 | `POST`, `PUT`, `DELETE` on `/api/vehicles/{id}/maintenance` | yes | no | no |
-| `GET /api/documents/alerts` | yes | yes | no |
-| `GET /api/dashboard/summary` | yes | yes | no |
+| `GET /api/documents/alerts` | yes | no | no |
+| `GET /api/dashboard/summary` | yes | no | no |
 | `GET /api/drivers/me`, `PUT /api/drivers/me` | no | no | yes |
 | `GET /api/drivers`, `GET /api/drivers/{id}`, `GET /api/drivers/verified` | yes | no | no |
 | `POST`, `PUT`, `DELETE` on `/api/drivers`, `POST .../verify`, `POST .../reject` | yes | no | no |
@@ -444,7 +444,7 @@ Same body; `uploadId` optional (if present, it replaces the file and the old fil
 Deletes the row and attempts to delete the stored file; a storage failure is logged and does not block the delete.
 - **204**, **401**, **403**, **404**
 
-### GET /api/documents/alerts (paged) — ADMIN, USER
+### GET /api/documents/alerts (paged) — ADMIN
 Query params: `status` (`EXPIRED` or `EXPIRING_SOON`, required), `page`, `size`. Sorted by `expiryDate` ascending.
 - **200** paged document objects, **400**, **401**, **403**
 
@@ -488,7 +488,7 @@ Sortable: `serviceDate`, `cost`, `maintenanceType`, `createdAt`. Default `servic
 
 ## Dashboard
 
-### GET /api/dashboard/summary — ADMIN, USER
+### GET /api/dashboard/summary — ADMIN
 All numbers come from aggregate queries. `monthly` has exactly 6 entries (current month and the 5 before, oldest first, zero months included). "This month" uses `APP_TIMEZONE`.
 - **200**
 ```json
@@ -542,7 +542,7 @@ Allowed origins come from env var `CORS_ALLOWED_ORIGINS` (comma-separated). Allo
 2. Register and login work; without a token `/api/**` returns 401 and the UI redirects to login; an expired token logs the user out.
 
 ### RBAC and drivers
-1. Registering with the "I am a driver" box checked creates a DRIVER and lands on the driver profile form; unchecked creates a USER and lands on the dashboard.
+1. Registering with the "I am a driver" box checked creates a DRIVER and lands on the driver profile form; unchecked creates a USER and lands on the vehicle list.
 2. A driver cannot submit the profile without a profile picture, date of birth (18+), address, phone and a unique license number; the picture uploads from Flutter and its URL is stored.
 3. After submission the driver sees "pending verification". The admin sees pending drivers, can open all their data, and verify or reject with a reason; a rejected driver sees the reason, can edit and resubmit.
 4. A verified driver can edit only phone, address and picture.
