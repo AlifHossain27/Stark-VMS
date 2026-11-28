@@ -30,6 +30,21 @@ class VehicleServiceTest {
     @Mock
     private VehicleRepository vehicleRepository;
 
+    @Mock
+    private com.example.backend.repository.DriverRepository driverRepository;
+
+    @Mock
+    private com.example.backend.repository.VehicleDocumentRepository vehicleDocumentRepository;
+
+    @Mock
+    private com.example.backend.repository.MaintenanceRecordRepository maintenanceRecordRepository;
+
+    @Mock
+    private com.example.backend.storage.FileStorage fileStorage;
+
+    @Mock
+    private com.example.backend.util.ExpiryStatusCalculator expiryStatusCalculator;
+
     @InjectMocks
     private VehicleService vehicleService;
 
@@ -202,12 +217,67 @@ class VehicleServiceTest {
     }
 
     @Test
+    void getVehicles_pagedWithAlertCounts() {
+        org.springframework.data.domain.Page<Vehicle> page = new org.springframework.data.domain.PageImpl<>(
+                List.of(vehicle),
+                org.springframework.data.domain.PageRequest.of(0, 10),
+                1
+        );
+        when(vehicleRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(page);
+        when(expiryStatusCalculator.getToday()).thenReturn(java.time.LocalDate.of(2026, 11, 26));
+        when(expiryStatusCalculator.getWarningThreshold()).thenReturn(java.time.LocalDate.of(2026, 12, 26));
+        when(vehicleDocumentRepository.getAlertCountsForVehicleIds(any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, 2L, 1L}));
+
+        com.example.backend.dto.PagedResponse<VehicleResponse> result = vehicleService.getVehicles(
+                null, null, null, null, null, null,
+                org.springframework.data.domain.PageRequest.of(0, 10)
+        );
+
+        assertThat(result.content()).hasSize(1);
+        VehicleResponse res = result.content().get(0);
+        assertThat(res.id()).isEqualTo(1L);
+        assertThat(res.expiredDocumentCount()).isEqualTo(2L);
+        assertThat(res.expiringSoonDocumentCount()).isEqualTo(1L);
+    }
+
+    @Test
+    void updateVehicleStatus_noOpWhenSameStatus() {
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+
+        VehicleResponse response = vehicleService.updateVehicleStatus(1L, VehicleStatus.ACTIVE);
+
+        assertThat(response.status()).isEqualTo(VehicleStatus.ACTIVE);
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
+    void updateVehicleStatus_inactiveClearsDriver() {
+        com.example.backend.entity.Driver driver = new com.example.backend.entity.Driver();
+        driver.setId(5L);
+        vehicle.setDriver(driver);
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.save(any(Vehicle.class))).thenAnswer(i -> i.getArgument(0));
+
+        VehicleResponse response = vehicleService.updateVehicleStatus(1L, VehicleStatus.INACTIVE);
+
+        assertThat(response.status()).isEqualTo(VehicleStatus.INACTIVE);
+        assertThat(vehicle.getDriver()).isNull();
+        verify(vehicleRepository).save(vehicle);
+    }
+
+    @Test
     void deleteVehicle_success() {
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
         when(vehicleRepository.existsById(1L)).thenReturn(true);
+        doNothing().when(maintenanceRecordRepository).deleteByVehicleId(1L);
+        when(vehicleDocumentRepository.findByVehicleId(1L)).thenReturn(List.of());
         doNothing().when(vehicleRepository).deleteById(1L);
 
         vehicleService.deleteVehicle(1L);
 
+        verify(maintenanceRecordRepository).deleteByVehicleId(1L);
         verify(vehicleRepository).deleteById(1L);
     }
 

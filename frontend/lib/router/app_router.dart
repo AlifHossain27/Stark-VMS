@@ -1,33 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
-import '../providers/vehicle_provider.dart';
+import '../screens/alerts_screen.dart';
 import '../screens/dashboard_screen.dart';
+import '../screens/driver_detail_screen.dart';
+import '../screens/driver_form_screen.dart';
+import '../screens/driver_profile_screen.dart';
+import '../screens/driver_vehicle_screen.dart';
+import '../screens/drivers_list_screen.dart';
 import '../screens/landing_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/not_found_screen.dart';
 import '../screens/register_screen.dart';
-import '../screens/vehicle_form_screen.dart';
+import '../screens/vehicle_detail_screen.dart';
 import '../screens/vehicle_list_screen.dart';
+import '../theme/motion.dart';
 import '../widgets/app_shell.dart';
+import 'access.dart';
 
 class AppRouter {
   AppRouter._();
 
-  static CustomTransitionPage<void> _buildFadeTransitionPage({
+  /// Shared route transition: fade + 12px upward slide over base duration.
+  /// Skipped when reduced motion is enabled.
+  static CustomTransitionPage<void> _buildTransitionPage({
     required BuildContext context,
     required GoRouterState state,
     required Widget child,
   }) {
+    final reduce = Motion.isReduced(context);
     return CustomTransitionPage<void>(
       key: state.pageKey,
       child: child,
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: reduce ? Duration.zero : Motion.base,
+      reverseTransitionDuration: reduce ? Duration.zero : Motion.fast,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        if (reduce) return child;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Motion.entranceCurve,
+        );
         return FadeTransition(
-          opacity: CurveTween(curve: Curves.easeOut).animate(animation),
-          child: child,
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.025),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
         );
       },
     );
@@ -41,65 +63,57 @@ class AppRouter {
       initialLocation: '/',
       refreshListenable: authProvider,
       redirect: (context, state) {
-        final location = state.matchedLocation;
-        final isPublic = location == '/' || location == '/login' || location == '/register';
-        final isAuthenticated = authProvider.isAuthenticated;
+        final decision = AccessControl.evaluateRedirect(
+          isAuthenticated: authProvider.isAuthenticated,
+          role: authProvider.user?.role,
+          matchedLocation: state.matchedLocation,
+          fullUri: state.uri.toString(),
+        );
 
-        // If not authenticated and trying to access private route
-        if (!isAuthenticated && !isPublic) {
-          final from = Uri.encodeComponent(state.uri.toString());
-          return '/login?from=$from';
+        if (decision.deniedMessage != null) {
+          Future.microtask(() {
+            authProvider.showBannerMessage(
+              decision.deniedMessage!,
+              isError: true,
+            );
+          });
         }
 
-        // If authenticated, keep them inside the app: the landing page and the
-        // auth screens are for guests only.
-        if (isAuthenticated && isPublic) {
-          return '/dashboard';
-        }
-
-        return null;
+        return decision.location;
       },
-      errorPageBuilder: (context, state) => _buildFadeTransitionPage(
+      errorPageBuilder: (context, state) => _buildTransitionPage(
         context: context,
         state: state,
         child: const NotFoundScreen(),
       ),
       routes: [
-        // 1. Public Landing Page
         GoRoute(
           path: '/',
-          pageBuilder: (context, state) => _buildFadeTransitionPage(
+          pageBuilder: (context, state) => _buildTransitionPage(
             context: context,
             state: state,
-            child: landingBuilder?.call(context, state) ??
-                const LandingScreen(),
+            child: landingBuilder?.call(context, state) ?? const LandingScreen(),
           ),
         ),
-
-        // 2. Public Login
         GoRoute(
           path: '/login',
           pageBuilder: (context, state) {
             final from = state.uri.queryParameters['from'];
-            return _buildFadeTransitionPage(
+            return _buildTransitionPage(
               context: context,
               state: state,
               child: LoginScreen(fromLocation: from),
             );
           },
         ),
-
-        // 3. Public Register
         GoRoute(
           path: '/register',
-          pageBuilder: (context, state) => _buildFadeTransitionPage(
+          pageBuilder: (context, state) => _buildTransitionPage(
             context: context,
             state: state,
             child: const RegisterScreen(),
           ),
         ),
-
-        // 4. App Shell (Protected Routes)
         ShellRoute(
           builder: (context, state, child) {
             return AppShell(
@@ -110,7 +124,7 @@ class AppRouter {
           routes: [
             GoRoute(
               path: '/dashboard',
-              pageBuilder: (context, state) => _buildFadeTransitionPage(
+              pageBuilder: (context, state) => _buildTransitionPage(
                 context: context,
                 state: state,
                 child: dashboardBuilder?.call(context, state) ??
@@ -119,37 +133,90 @@ class AppRouter {
             ),
             GoRoute(
               path: '/vehicles',
-              pageBuilder: (context, state) => _buildFadeTransitionPage(
+              pageBuilder: (context, state) => _buildTransitionPage(
                 context: context,
                 state: state,
                 child: const VehicleListScreen(showNavBar: false),
               ),
               routes: [
                 GoRoute(
-                  path: 'new',
-                  pageBuilder: (context, state) => _buildFadeTransitionPage(
-                    context: context,
-                    state: state,
-                    child: const VehicleFormScreen(showAppBar: false),
-                  ),
-                ),
-                GoRoute(
-                  path: ':id/edit',
+                  path: ':id',
                   pageBuilder: (context, state) {
-                    final idStr = state.pathParameters['id'];
-                    final id = int.tryParse(idStr ?? '');
-                    final provider = Provider.of<VehicleProvider?>(context, listen: false);
-                    final vehicle = id != null
-                        ? provider?.vehicles.where((v) => v.id == id).firstOrNull
-                        : null;
-                    return _buildFadeTransitionPage(
+                    final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                    return _buildTransitionPage(
                       context: context,
                       state: state,
-                      child: VehicleFormScreen(vehicle: vehicle, showAppBar: false),
+                      child: VehicleDetailScreen(vehicleId: id),
                     );
                   },
                 ),
               ],
+            ),
+            GoRoute(
+              path: '/alerts',
+              pageBuilder: (context, state) => _buildTransitionPage(
+                context: context,
+                state: state,
+                child: const AlertsScreen(),
+              ),
+            ),
+            GoRoute(
+              path: '/drivers',
+              pageBuilder: (context, state) => _buildTransitionPage(
+                context: context,
+                state: state,
+                child: const DriversListScreen(),
+              ),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  pageBuilder: (context, state) => _buildTransitionPage(
+                    context: context,
+                    state: state,
+                    child: const DriverFormScreen(),
+                  ),
+                ),
+                GoRoute(
+                  path: ':id',
+                  pageBuilder: (context, state) {
+                    final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                    return _buildTransitionPage(
+                      context: context,
+                      state: state,
+                      child: DriverDetailScreen(driverId: id),
+                    );
+                  },
+                  routes: [
+                    GoRoute(
+                      path: 'edit',
+                      pageBuilder: (context, state) {
+                        final id = int.tryParse(state.pathParameters['id'] ?? '');
+                        return _buildTransitionPage(
+                          context: context,
+                          state: state,
+                          child: DriverFormScreen(driverId: id),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            GoRoute(
+              path: '/driver/profile',
+              pageBuilder: (context, state) => _buildTransitionPage(
+                context: context,
+                state: state,
+                child: const DriverProfileScreen(),
+              ),
+            ),
+            GoRoute(
+              path: '/driver/vehicle',
+              pageBuilder: (context, state) => _buildTransitionPage(
+                context: context,
+                state: state,
+                child: const DriverVehicleScreen(),
+              ),
             ),
           ],
         ),
@@ -157,6 +224,5 @@ class AppRouter {
     );
   }
 
-  // Fallback router for default/test instances
   static final GoRouter router = createRouter(AuthProvider());
 }

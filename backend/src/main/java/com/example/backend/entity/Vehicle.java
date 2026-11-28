@@ -8,7 +8,12 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "vehicles", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_vehicles_vehicle_number", columnNames = {"vehicle_number"})
+    @UniqueConstraint(name = "uk_vehicles_vehicle_number", columnNames = {"vehicle_number"}),
+    @UniqueConstraint(name = "uk_vehicles_driver_id", columnNames = {"driver_id"})
+}, indexes = {
+    @Index(name = "idx_vehicles_vehicle_number", columnList = "vehicle_number"),
+    @Index(name = "idx_vehicles_status", columnList = "status"),
+    @Index(name = "idx_vehicles_driver_id", columnList = "driver_id")
 })
 public class Vehicle {
 
@@ -37,6 +42,10 @@ public class Vehicle {
     @Column(name = "status", nullable = false, length = 30)
     private VehicleStatus status = VehicleStatus.ACTIVE;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id", unique = true, foreignKey = @ForeignKey(name = "fk_vehicles_driver_id"))
+    private Driver driver;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -49,12 +58,17 @@ public class Vehicle {
     }
 
     public Vehicle(String vehicleNumber, String brand, String model, String company, VehicleType vehicleType, VehicleStatus status) {
+        this(vehicleNumber, brand, model, company, vehicleType, status, null);
+    }
+
+    public Vehicle(String vehicleNumber, String brand, String model, String company, VehicleType vehicleType, VehicleStatus status, Driver driver) {
         this.vehicleNumber = vehicleNumber;
         this.brand = brand;
         this.model = model;
         this.company = company;
         this.vehicleType = vehicleType;
         this.status = status != null ? status : VehicleStatus.ACTIVE;
+        this.driver = driver;
     }
 
     @PrePersist
@@ -65,6 +79,9 @@ public class Vehicle {
         }
         if (this.status == null) {
             this.status = VehicleStatus.ACTIVE;
+        }
+        if (this.status == VehicleStatus.INACTIVE) {
+            this.driver = null;
         }
     }
 
@@ -122,6 +139,14 @@ public class Vehicle {
 
     public void setStatus(VehicleStatus status) {
         this.status = status;
+    }
+
+    public Driver getDriver() {
+        return driver;
+    }
+
+    public void setDriver(Driver driver) {
+        this.driver = driver;
     }
 
     public Instant getCreatedAt() {

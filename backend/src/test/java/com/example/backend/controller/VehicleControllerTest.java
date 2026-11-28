@@ -32,8 +32,16 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.example.backend.entity.Role;
+import com.example.backend.entity.User;
+import com.example.backend.repository.UserRepository;
+import com.example.backend.security.DatabaseUserJwtAuthenticationConverter;
+import com.example.backend.security.VehicleSecurityService;
+import org.junit.jupiter.api.BeforeEach;
+import java.util.Optional;
+
 @WebMvcTest(VehicleController.class)
-@Import({SecurityConfig.class, JwtProperties.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
+@Import({SecurityConfig.class, JwtProperties.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class, DatabaseUserJwtAuthenticationConverter.class})
 class VehicleControllerTest {
 
     private static final JwtRequestPostProcessor USER_JWT =
@@ -50,6 +58,21 @@ class VehicleControllerTest {
     @MockitoBean
     private VehicleService vehicleService;
 
+    @MockitoBean
+    private UserRepository userRepository;
+
+    @MockitoBean(name = "vehicleSecurityService")
+    private VehicleSecurityService vehicleSecurityService;
+
+    @BeforeEach
+    void setUp() {
+        User admin = new User("Admin", "admin@stark.com", "hash", Role.ADMIN);
+        User user = new User("User", "user@stark.com", "hash", Role.USER);
+        when(userRepository.findByEmailIgnoreCase("admin@stark.com")).thenReturn(Optional.of(admin));
+        when(userRepository.findByEmailIgnoreCase("user@stark.com")).thenReturn(Optional.of(user));
+        when(vehicleSecurityService.canAccessVehicle(any(), any())).thenReturn(true);
+    }
+
     @Test
     void getAllVehicles_unauthenticated_shouldReturn401() throws Exception {
         mockMvc.perform(get("/api/vehicles")
@@ -59,7 +82,7 @@ class VehicleControllerTest {
     }
 
     @Test
-    void getAllVehicles_shouldReturn200AndJsonArray() throws Exception {
+    void getVehicles_shouldReturn200AndPagedResponse() throws Exception {
         VehicleResponse response = new VehicleResponse(
                 1L,
                 "DHAKA-METRO-GA-11-2233",
@@ -68,24 +91,30 @@ class VehicleControllerTest {
                 "Stark Logistics",
                 VehicleType.VAN,
                 VehicleStatus.ACTIVE,
+                null,
+                0L,
+                1L,
                 Instant.parse("2026-11-09T12:00:00Z"),
                 Instant.parse("2026-11-09T12:00:00Z")
         );
 
-        when(vehicleService.getAllVehicles()).thenReturn(List.of(response));
+        when(vehicleService.getVehicles(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new com.example.backend.dto.PagedResponse<>(List.of(response), 0, 10, 1, 1, true, true));
 
         mockMvc.perform(get("/api/vehicles")
                         .with(USER_JWT)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].vehicleNumber").value("DHAKA-METRO-GA-11-2233"))
-                .andExpect(jsonPath("$[0].company").value("Stark Logistics"))
-                .andExpect(jsonPath("$[0].vehicleType").value("VAN"))
-                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].vehicleNumber").value("DHAKA-METRO-GA-11-2233"))
+                .andExpect(jsonPath("$.content[0].company").value("Stark Logistics"))
+                .andExpect(jsonPath("$.content[0].vehicleType").value("VAN"))
+                .andExpect(jsonPath("$.content[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$.content[0].expiringSoonDocumentCount").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
@@ -153,7 +182,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isCreated())
@@ -174,7 +203,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -195,7 +224,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -217,7 +246,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isBadRequest())
@@ -244,7 +273,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(post("/api/vehicles")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isConflict())
@@ -280,7 +309,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(put("/api/vehicles/1")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isOk())
@@ -309,7 +338,7 @@ class VehicleControllerTest {
                 """;
 
         mockMvc.perform(put("/api/vehicles/1")
-                        .with(USER_JWT)
+                        .with(ADMIN_JWT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonRequest))
                 .andExpect(status().isConflict())
@@ -347,5 +376,49 @@ class VehicleControllerTest {
                         .with(ADMIN_JWT))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void updateVehicleStatus_asAdmin_shouldReturn200() throws Exception {
+        VehicleResponse response = new VehicleResponse(
+                1L, "DHAKA-METRO-GA-11-2233", "Toyota", "Hiace", "Stark Logistics",
+                VehicleType.VAN, VehicleStatus.MAINTENANCE, null, 0L, 0L,
+                Instant.now(), Instant.now()
+        );
+        when(vehicleService.updateVehicleStatus(1L, VehicleStatus.MAINTENANCE)).thenReturn(response);
+
+        mockMvc.perform(patch("/api/vehicles/1/status")
+                        .with(ADMIN_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"MAINTENANCE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("MAINTENANCE"));
+    }
+
+    @Test
+    void updateVehicleStatus_asUser_shouldReturn403() throws Exception {
+        mockMvc.perform(patch("/api/vehicles/1/status")
+                        .with(USER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"MAINTENANCE\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void updateVehicleStatus_invalidStatus_shouldReturn400() throws Exception {
+        mockMvc.perform(patch("/api/vehicles/1/status")
+                        .with(ADMIN_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"INVALID_STATUS\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateVehicleStatus_missingStatus_shouldReturn400() throws Exception {
+        mockMvc.perform(patch("/api/vehicles/1/status")
+                        .with(ADMIN_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 }

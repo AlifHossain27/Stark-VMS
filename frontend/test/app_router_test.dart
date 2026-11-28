@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/user.dart';
 import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/providers/dashboard_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/router/app_router.dart';
 import 'package:frontend/theme/app_theme.dart';
@@ -16,6 +17,7 @@ Widget createRouterTestApp({
     providers: [
       ChangeNotifierProvider.value(value: authProvider),
       ChangeNotifierProvider(create: (_) => VehicleProvider()),
+      ChangeNotifierProvider(create: (_) => DashboardProvider()),
     ],
     child: MaterialApp.router(
       theme: AppTheme.lightTheme,
@@ -36,7 +38,7 @@ void main() {
       expect(find.text('Enterprise Fleet Control Built for Stark Group'), findsOneWidget);
     });
 
-    testWidgets('authenticated user visiting / is redirected to /dashboard', (tester) async {
+    testWidgets('authenticated user visiting / stays on landing with public navbar', (tester) async {
       final auth = AuthProvider();
       auth.setSessionForTest(
         token: 'valid-token',
@@ -52,8 +54,9 @@ void main() {
       await tester.pumpWidget(createRouterTestApp(router: router, authProvider: auth));
       await tester.pumpAndSettle();
 
-      expect(find.text('Fleet Dashboard'), findsWidgets);
-      expect(find.text('Enterprise Fleet Control Built for Stark Group'), findsNothing);
+      expect(find.text('Enterprise Fleet Control Built for Stark Group'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Sign in'), findsOneWidget);
+      expect(find.text('Open Dashboard'), findsNothing);
     });
 
     testWidgets('unauthenticated access to /dashboard redirects to /login', (tester) async {
@@ -83,7 +86,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Fleet Dashboard'), findsWidgets);
-      expect(find.text('Operations Command'), findsOneWidget);
+      expect(
+        find.byKey(const Key('dashboard-register-vehicle-button')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('authenticated access allows /vehicles', (tester) async {
@@ -105,7 +111,8 @@ void main() {
       expect(find.text('Vehicles Directory'), findsWidgets);
     });
 
-    testWidgets('authenticated access allows /vehicles/new', (tester) async {
+    testWidgets('/vehicles/new is retired and redirects to the dashboard',
+        (tester) async {
       final auth = AuthProvider();
       auth.setSessionForTest(
         token: 'valid-token',
@@ -121,11 +128,14 @@ void main() {
       await tester.pumpWidget(createRouterTestApp(router: router, authProvider: auth));
       await tester.pumpAndSettle();
 
-      expect(find.text('Register Vehicle'), findsWidgets);
-      expect(find.text('Vehicle Registration Number *'), findsOneWidget);
+      expect(
+        find.byKey(const Key('dashboard-register-vehicle-button')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('authenticated access allows /vehicles/:id/edit with parameter', (tester) async {
+    testWidgets('/vehicles/:id/edit is retired and redirects to the dashboard',
+        (tester) async {
       final auth = AuthProvider();
       auth.setSessionForTest(
         token: 'valid-token',
@@ -141,8 +151,11 @@ void main() {
       await tester.pumpWidget(createRouterTestApp(router: router, authProvider: auth));
       await tester.pumpAndSettle();
 
-      expect(find.text('Edit Vehicle'), findsWidgets);
-      expect(find.text('Vehicle Registration Number *'), findsOneWidget);
+      expect(
+        find.byKey(const Key('dashboard-register-vehicle-button')),
+        findsOneWidget,
+      );
+      expect(find.text('Edit Vehicle'), findsNothing);
     });
 
     testWidgets('authenticated user visiting /login is redirected to /dashboard', (tester) async {

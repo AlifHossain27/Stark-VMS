@@ -1,13 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../models/vehicle.dart';
-import '../providers/vehicle_provider.dart';
+
+import '../config/app_config.dart';
+import '../models/dashboard_summary.dart';
+import '../providers/auth_provider.dart';
+import '../providers/dashboard_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/page_header.dart';
-import '../widgets/status_badge.dart';
+import '../theme/motion.dart';
+import '../widgets/badges.dart';
+import '../widgets/kpi_tile.dart';
+import '../widgets/section_card.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/skeletons.dart';
 import '../widgets/vehicle_form_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -22,474 +32,576 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = Provider.of<VehicleProvider?>(context, listen: false);
-      provider?.fetchVehicles();
+      context.read<DashboardProvider>().loadDashboard();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth >= 1024;
-    final isTablet = screenWidth >= 600 && screenWidth < 1024;
-    final provider = Provider.of<VehicleProvider?>(context);
+    final dashboardProvider = context.watch<DashboardProvider>();
+    final authProvider = context.watch<AuthProvider>();
+    final user = authProvider.user;
+    final isAdmin = authProvider.isAdmin;
 
-    return Material(
-      color: AppColors.background,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(isDesktop ? AppSpacing.s32 : AppSpacing.s16),
+    final summary = dashboardProvider.summary;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SingleChildScrollView(
+        controller: ShellScrollController.maybeOf(context),
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        child: AppEntrance(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Welcome Strip
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      offset: const Offset(0, 2),
+                      blurRadius: 8,
+                    ),
+                  ],
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isCompact = constraints.maxWidth < 700;
+                    final adminAction = isAdmin
+                        ? ElevatedButton.icon(
+                            key: const Key('dashboard-register-vehicle-button'),
+                            onPressed: () => VehicleFormDialog.show(context),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Register Vehicle'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: AppColors.cardBackground,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                                vertical: AppSpacing.md,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.input,
+                                ),
+                              ),
+                            ),
+                          )
+                        : null;
+                    final welcomeContent = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppSpacing.md,
+                          runSpacing: AppSpacing.sm,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Welcome back, ${user?.fullName ?? "Fleet Manager"}',
+                              style: AppTextStyles.h1,
+                            ),
+                            if (user?.role != null) RoleBadge(role: user!.role),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Operations overview and Stark Group fleet metrics for ${DateFormat.yMMMMd().format(DateTime.now())}.',
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                          softWrap: true,
+                        ),
+                      ],
+                    );
+
+                    if (!isAdmin) return welcomeContent;
+                    if (isCompact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          welcomeContent,
+                          const SizedBox(height: AppSpacing.lg),
+                          adminAction!,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(child: welcomeContent),
+                        const SizedBox(width: AppSpacing.lg),
+                        adminAction!,
+                      ],
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+
+              // Error banner
+              if (dashboardProvider.errorMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerTint,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: AppColors.danger),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          dashboardProvider.errorMessage!,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh),
+                        onPressed: () => dashboardProvider.loadDashboard(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              // Loading skeleton or content
+              if (dashboardProvider.isLoading && summary == null) ...[
+                const SkeletonKpiGrid(count: 4),
+                const SizedBox(height: AppSpacing.xl),
+                const SkeletonCard(height: 300),
+              ] else if (summary != null) ...[
+                // Section 1: KPI Grid
+                _buildKpiSection(summary, isAdmin),
+                const SizedBox(height: AppSpacing.xxl),
+
+                // Section 2: 6-Month Maintenance Spend Bar Chart
+                _buildMaintenanceChart(summary.maintenance.monthly),
+                const SizedBox(height: AppSpacing.xxl),
+
+                // Section 3: Recent Activity Split (Recent Maintenance + Expiring Docs)
+                _buildRecentActivitySplit(summary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKpiSection(DashboardSummary summary, bool isAdmin) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Vehicles KPI Row
+        Text('Fleet Readiness', style: AppTextStyles.h2),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 900;
+            return GridView.count(
+              crossAxisCount: isWide ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: AppSpacing.lg,
+              mainAxisSpacing: AppSpacing.lg,
+              mainAxisExtent: isWide ? 148 : 160,
+              children: [
+                KpiTile(
+                  title: 'Total Vehicles',
+                  value: summary.vehicles.total.toString(),
+                  icon: Icons.directions_car_outlined,
+                  onTap: () => context.go('/vehicles'),
+                ),
+                KpiTile(
+                  title: 'Active Fleet',
+                  value: summary.vehicles.active.toString(),
+                  icon: Icons.check_circle_outline,
+                  color: AppColors.success,
+                  onTap: () => context.go('/vehicles'),
+                ),
+                KpiTile(
+                  title: 'In Maintenance',
+                  value: summary.vehicles.maintenance.toString(),
+                  icon: Icons.build_outlined,
+                  color: AppColors.warning,
+                  onTap: () => context.go('/vehicles'),
+                ),
+                KpiTile(
+                  title: 'Inactive',
+                  value: summary.vehicles.inactive.toString(),
+                  icon: Icons.pause_circle_outline,
+                  color: AppColors.textTertiary,
+                  onTap: () => context.go('/vehicles'),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.xl),
+
+        // Compliance & Drivers KPI Row
+        Text('Compliance & Drivers', style: AppTextStyles.h2),
+        const SizedBox(height: AppSpacing.md),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 900;
+            return GridView.count(
+              crossAxisCount: isWide ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: AppSpacing.lg,
+              mainAxisSpacing: AppSpacing.lg,
+              mainAxisExtent: isWide ? 148 : 160,
+              children: [
+                KpiTile(
+                  title: 'Expired Documents',
+                  value: summary.documents.expired.toString(),
+                  icon: Icons.warning_amber_rounded,
+                  color: AppColors.danger,
+                  onTap: () => context.go('/alerts'),
+                ),
+                KpiTile(
+                  title: 'Expiring Soon (30d)',
+                  value: summary.documents.expiringSoon.toString(),
+                  icon: Icons.access_time,
+                  color: AppColors.warning,
+                  onTap: () => context.go('/alerts'),
+                ),
+                if (isAdmin) ...[
+                  KpiTile(
+                    title: 'Pending Driver Reviews',
+                    value: summary.drivers.pending.toString(),
+                    icon: Icons.person_search_outlined,
+                    color: summary.drivers.pending > 0
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                    onTap: () => context.go('/drivers'),
+                  ),
+                  KpiTile(
+                    title: 'Available Drivers',
+                    value: summary.drivers.available.toString(),
+                    icon: Icons.badge_outlined,
+                    color: AppColors.success,
+                    onTap: () => context.go('/drivers'),
+                  ),
+                ] else ...[
+                  KpiTile(
+                    title: 'Valid Documents',
+                    value: summary.documents.valid.toString(),
+                    icon: Icons.verified_outlined,
+                    color: AppColors.success,
+                  ),
+                  KpiTile(
+                    title: 'This Month Spend',
+                    value:
+                        '${AppConfig.currency} ${summary.maintenance.costThisMonth.toStringAsFixed(0)}',
+                    icon: Icons.payments_outlined,
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6-MONTH MAINTENANCE BAR CHART (Composed with standard Flutter widgets)
+  // ---------------------------------------------------------------------------
+  Widget _buildMaintenanceChart(List<MonthlyMaintenance> monthly) {
+    if (monthly.isEmpty) return const SizedBox.shrink();
+
+    // Find maximum cost for relative scaling
+    final maxCost = monthly
+        .map((m) => m.totalCost)
+        .fold<double>(0.0, (prev, cost) => math.max(prev, cost));
+    final effectiveMax = maxCost > 0 ? maxCost : 100.0;
+
+    return SectionCard(
+      title: 'Maintenance Expenditure (Last 6 Months)',
+      helperText:
+          'Monthly service expense trends across all fleet vehicles (${AppConfig.currency}).',
+      child: Column(
+        children: [
+          const SizedBox(height: AppSpacing.lg),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isNarrow = constraints.maxWidth < 600;
+              final barRow = Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: isNarrow ? MainAxisSize.min : MainAxisSize.max,
+                mainAxisAlignment: isNarrow
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final item in monthly)
+                    _buildChartBar(
+                      item: item,
+                      heightRatio: item.totalCost / effectiveMax,
+                      barWidth: AppSpacing.xxl,
+                    ),
+                ],
+              );
+              return SizedBox(
+                height: 200,
+                child: isNarrow
+                    ? SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: barRow,
+                      )
+                    : barRow,
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChartBar({
+    required MonthlyMaintenance item,
+    required double heightRatio,
+    required double barWidth,
+  }) {
+    final clampedRatio = heightRatio.clamp(0.04, 1.0); // minimum visible height
+    final barHeight = 150.0 * clampedRatio;
+
+    return Tooltip(
+      message:
+          '${item.month}\nCost: ${AppConfig.currency} ${item.totalCost.toStringAsFixed(2)}\nServices: ${item.recordCount}',
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.cardDark,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+      ),
+      textStyle: AppTextStyles.bodySmall.copyWith(
+        color: AppColors.cardBackground,
+      ),
+      child: SizedBox(
+        width: barWidth,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            // 1. Operations Header & Quick Actions
-            _buildHeader(context, isDesktop),
-            const SizedBox(height: AppSpacing.s24),
-
-            // 2. Metric Summary Cards
-            _buildMetricsGrid(context, provider, isDesktop, isTablet),
-            const SizedBox(height: AppSpacing.s32),
-
-            // 3. Recent Vehicles Panel
-            _buildRecentVehiclesPanel(context, provider),
+            Text(
+              '${AppConfig.currency} ${(item.totalCost / 1000).toStringAsFixed(1)}k',
+              style: AppTextStyles.micro.copyWith(fontWeight: FontWeight.bold),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              width: double.infinity,
+              height: barHeight,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    AppColors.headerGradientEnd,
+                    AppColors.headerGradientStart,
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.input),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                    offset: const Offset(0, 2),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              item.month,
+              style: AppTextStyles.labelSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, bool isDesktop) {
-    return PageHeader(
-      title: 'Operations Command',
-      subtitle: 'Real-time Stark Group fleet registry statistics and operational metrics.',
-      actions: _buildQuickActions(context),
-    );
-  }
-
-  Widget _buildQuickActions(BuildContext context) {
-    return Wrap(
-      spacing: AppSpacing.s12,
-      runSpacing: AppSpacing.s8,
-      children: [
-        // The one primary action of this view.
-        ElevatedButton.icon(
-          onPressed: () => VehicleFormDialog.show(context),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('Register vehicle'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => context.go('/vehicles'),
-          icon: const Icon(Icons.directions_car_outlined, size: 18),
-          label: const Text('View vehicles'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMetricsGrid(
-    BuildContext context,
-    VehicleProvider? provider,
-    bool isDesktop,
-    bool isTablet,
-  ) {
-    final cards = [
-      _buildRealTotalVehiclesCard(provider),
-      _buildMutedPlaceholderCard(
-        title: 'Active vehicles',
-        icon: Icons.check_circle_outline_rounded,
-        subtext: 'Operational status tracking',
-      ),
-      _buildMutedPlaceholderCard(
-        title: 'Under maintenance',
-        icon: Icons.car_repair_rounded,
-        subtext: 'Workshop & repairs',
-      ),
-      _buildMutedPlaceholderCard(
-        title: 'Documents expiring soon',
-        icon: Icons.warning_amber_rounded,
-        subtext: 'Tax, fitness, insurance',
-      ),
-      _buildMutedPlaceholderCard(
-        title: 'Maintenance this month',
-        icon: Icons.calendar_month_outlined,
-        subtext: 'Scheduled fleet servicing',
-      ),
-    ];
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: cards.length,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 280,
-        mainAxisSpacing: AppSpacing.s16,
-        crossAxisSpacing: AppSpacing.s16,
-        mainAxisExtent: 160,
-      ),
-      itemBuilder: (context, index) => cards[index],
-    );
-  }
-
-  Widget _buildRealTotalVehiclesCard(VehicleProvider? provider) {
-    final isLoading = provider?.isLoading ?? false;
-    final hasError = provider?.hasError ?? false;
-    final count = provider?.vehicles.length ?? 0;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.s16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        // Featured card: slightly stronger primary border than the standard
-        // border token.
-        border: Border.all(color: AppColors.primaryTintBorder, width: 1.5),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.s8),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(AppRadius.input),
-                ),
-                child: const Icon(
-                  Icons.directions_car_rounded,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s8,
-                  vertical: AppSpacing.s4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(AppRadius.input),
-                  border: Border.all(color: AppColors.primaryTintBorder),
-                ),
-                child: Text(
-                  'Live Data',
-                  style: AppTextStyles.micro.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          if (isLoading)
-            const SizedBox(
-              height: 28,
-              width: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            )
-          else if (hasError)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Failed to load',
-                    style: AppTextStyles.label.copyWith(
-                      color: AppColors.danger,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => provider?.fetchVehicles(),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(40, 24),
-                  ),
-                  child: Text('Retry', style: AppTextStyles.label),
-                ),
-              ],
-            )
-          else
-            Text(
-              '$count',
-              style: AppTextStyles.h1.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          const SizedBox(height: 2),
-          Text('Total vehicles', style: AppTextStyles.label),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMutedPlaceholderCard({
-    required String title,
-    required IconData icon,
-    required String subtext,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.s16),
-      decoration: BoxDecoration(
-        // Muted placeholder: neutral tint instead of a white surface.
-        color: AppColors.neutralTint,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.s8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.input),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Icon(icon, color: AppColors.textSecondary, size: 20),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s8,
-                  vertical: AppSpacing.s4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.input),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  'Coming soon',
-                  style: AppTextStyles.micro.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            '--',
-            style: AppTextStyles.h2.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.label,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecentVehiclesPanel(BuildContext context, VehicleProvider? provider) {
-    final isLoading = provider?.isLoading ?? false;
-    final hasError = provider?.hasError ?? false;
-    final vehicles = provider?.vehicles ?? [];
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header with View All link
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.s16,
-              vertical: AppSpacing.s16,
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.history_rounded, size: 22, color: AppColors.primary),
-                const SizedBox(width: AppSpacing.s8),
-                const Expanded(
-                  child: Text(
-                    'Recent Vehicles',
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.h3,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => context.go('/vehicles'),
-                  label: Text(
-                    'View all',
-                    style: AppTextStyles.button.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-
-          // Content States
-          if (isLoading)
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.s48),
-              child: Center(
-                child: CircularProgressIndicator(),
-              ),
-            )
-          else if (hasError)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.s48),
-              child: Center(
-                child: Column(
+  // ---------------------------------------------------------------------------
+  // RECENT ACTIVITY SPLIT
+  // ---------------------------------------------------------------------------
+  Widget _buildRecentActivitySplit(DashboardSummary summary) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+        final recentMaintenanceCard = SectionCard(
+          title: 'Recent Maintenance Logs',
+          helperText:
+              'Latest service and repair records entered into the system.',
+          child: summary.recentMaintenance.isEmpty
+              ? const Text(
+                  'No maintenance services logged yet.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                )
+              : Column(
                   children: [
-                    const Icon(Icons.cloud_off_rounded, size: 40, color: AppColors.danger),
-                    const SizedBox(height: AppSpacing.s12),
-                    Text(
-                      provider?.errorMessage ?? 'Unable to connect to vehicle database',
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.s16),
-                    OutlinedButton.icon(
-                      onPressed: () => provider?.fetchVehicles(),
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: const Text('Retry'),
-                    ),
+                    for (final rec in summary.recentMaintenance) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.xs),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryTint,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(
+                                Icons.build,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rec.vehicleNumber,
+                                    style: AppTextStyles.labelMedium.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${rec.maintenanceType} • ${rec.workshop}',
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${AppConfig.currency} ${rec.cost.toStringAsFixed(2)}',
+                                  style: AppTextStyles.labelMedium.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  rec.serviceDate,
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: AppColors.textTertiary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(color: AppColors.border),
+                    ],
                   ],
                 ),
-              ),
-            )
-          else if (vehicles.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacing.s48,
-                horizontal: AppSpacing.s24,
-              ),
-              child: Center(
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.s16),
-                      decoration: const BoxDecoration(
-                        color: AppColors.neutralTint,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.directions_car_outlined,
-                        size: 40,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.s16),
-                    const Text(
-                      'No vehicles registered yet',
-                      style: AppTextStyles.h3,
-                    ),
-                    const SizedBox(height: AppSpacing.s4),
-                    const Text(
-                      'Get started by adding your first vehicle asset to the Stark Group fleet.',
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.s16),
-                    OutlinedButton.icon(
-                      onPressed: () => VehicleFormDialog.show(context),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add vehicle'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            _buildRecentVehiclesList(context, vehicles),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecentVehiclesList(BuildContext context, List<Vehicle> allVehicles) {
-    // Show up to the last 5 registered vehicles (newest first)
-    final recent = allVehicles.reversed.take(5).toList();
-
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: recent.length,
-      separatorBuilder: (context, index) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final vehicle = recent[index];
-
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s24,
-            vertical: AppSpacing.s8,
-          ),
-          leading: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.primaryTint,
-              borderRadius: BorderRadius.circular(AppRadius.input),
-            ),
-            child: const Icon(
-              Icons.directions_car_rounded,
-              color: AppColors.primary,
-              size: 22,
-            ),
-          ),
-          title: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.s8,
-            runSpacing: AppSpacing.s4,
-            children: [
-              Text(
-                '${vehicle.brand} ${vehicle.model}',
-                style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w700),
-              ),
-              StatusBadge(status: vehicle.status),
-            ],
-          ),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.s4),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.s12,
-              runSpacing: AppSpacing.s4,
-              children: [
-                Text(
-                  vehicle.vehicleNumber,
-                  style: AppTextStyles.label.copyWith(fontFamily: 'monospace'),
-                ),
-                Text(
-                  vehicle.company,
-                  style: AppTextStyles.label.copyWith(fontWeight: FontWeight.w400),
-                ),
-              ],
-            ),
-          ),
-          trailing: OutlinedButton(
-            onPressed: () => VehicleFormDialog.show(context, vehicle),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s12,
-                vertical: AppSpacing.s4,
-              ),
-              minimumSize: const Size(60, 32),
-            ),
-            child: Text('Edit', style: AppTextStyles.label),
-          ),
         );
+
+        final expiringDocsCard = SectionCard(
+          title: 'Critical Document Expiries',
+          helperText:
+              'Upcoming renewal deadlines requiring immediate attention.',
+          child: summary.expiringDocuments.isEmpty
+              ? const Text(
+                  'No documents are currently expired or expiring soon.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                )
+              : Column(
+                  children: [
+                    for (final doc in summary.expiringDocuments) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            ExpiryBadge(status: doc.expiryStatus),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    doc.name,
+                                    style: AppTextStyles.labelMedium.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${doc.vehicleNumber.isNotEmpty ? doc.vehicleNumber : "Vehicle"} • ${doc.documentType}',
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              doc.expiryDate ?? '—',
+                              style: AppTextStyles.bodySmall.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: doc.expiryStatus == 'EXPIRED'
+                                    ? AppColors.danger
+                                    : AppColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(color: AppColors.border),
+                    ],
+                  ],
+                ),
+        );
+
+        if (isWide) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: recentMaintenanceCard),
+              const SizedBox(width: AppSpacing.xl),
+              Expanded(child: expiringDocsCard),
+            ],
+          );
+        } else {
+          return Column(
+            children: [
+              recentMaintenanceCard,
+              const SizedBox(height: AppSpacing.xl),
+              expiringDocsCard,
+            ],
+          );
+        }
       },
     );
   }

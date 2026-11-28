@@ -15,8 +15,14 @@ import java.util.List;
 public class DataInitializer {
 
     @Bean
-    public CommandLineRunner initDatabase(VehicleRepository vehicleRepository, AuthService authService) {
+    public CommandLineRunner initDatabase(VehicleRepository vehicleRepository, AuthService authService, org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         return args -> {
+            try {
+                jdbcTemplate.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check");
+                jdbcTemplate.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('ADMIN', 'USER', 'DRIVER'))");
+            } catch (Exception ignored) {
+            }
+
             authService.seedAdminIfConfigured();
 
             if (vehicleRepository.count() == 0) {

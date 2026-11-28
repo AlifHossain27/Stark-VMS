@@ -35,6 +35,19 @@ Tints (e.g. primary at 10% for a badge background) may be derived from these tok
 | INACTIVE | neutral gray tint | textPrimary |
 | MAINTENANCE | primary tint | primary |
 
+## Role and verification badges
+| Value | Background | Text |
+|---|---|---|
+| Role ADMIN | deepBlue tint | deepBlue |
+| Role USER | neutral gray tint | textPrimary |
+| Role DRIVER | primary tint | primary |
+| Verification INCOMPLETE | neutral gray tint | textSecondary |
+| Verification PENDING | primary tint | primary |
+| Verification VERIFIED | success tint | success |
+| Verification REJECTED | danger tint | danger |
+
+REJECTED is treated as an error state, so it may use danger. Warning (amber) stays reserved for EXPIRING_SOON.
+
 ## Typography
 - One font family across the app.
 - Scale: display, h1, h2, h3, body, bodySmall, label. Headings use deepBlue, body uses textPrimary, captions use textSecondary.

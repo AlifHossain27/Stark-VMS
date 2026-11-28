@@ -70,10 +70,10 @@ void main() {
       await tester.pumpWidget(createFormTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('Register New Vehicle'), findsWidgets);
+      expect(find.text('Register Vehicle'), findsWidgets);
 
       // Scroll to Register Vehicle button and tap
-      final submitButton = find.text('Register Vehicle');
+      final submitButton = find.byKey(const Key('vehicle-form-submit'));
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
       await tester.pumpAndSettle();
@@ -103,7 +103,7 @@ void main() {
       expect(find.text('Toyota'), findsOneWidget);
       expect(find.text('Hiace'), findsOneWidget);
       expect(find.text('Stark Logistics'), findsOneWidget);
-      expect(find.text('Update Vehicle'), findsOneWidget);
+      expect(find.text('Save Vehicle'), findsOneWidget);
     });
 
     testWidgets('displays server fieldError inline for duplicate vehicle number (409)', (tester) async {
@@ -121,13 +121,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Enter valid form fields: 0=number, 1=brand, 2=model, 3=company
-      await tester.enterText(find.byType(TextFormField).at(0), 'DHAKA-METRO-GA-11-2233');
+      await tester.enterText(find.byType(TextFormField).at(0), 'DHAKA-GA-11-2233');
       await tester.enterText(find.byType(TextFormField).at(1), 'Toyota');
       await tester.enterText(find.byType(TextFormField).at(2), 'Hiace');
       await tester.enterText(find.byType(TextFormField).at(3), 'Stark Logistics');
 
       // Submit
-      final submitButton = find.text('Register Vehicle');
+      final submitButton = find.byKey(const Key('vehicle-form-submit'));
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
       await tester.pumpAndSettle();

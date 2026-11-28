@@ -26,6 +26,11 @@ public record VehicleRequest(
         @NotNull(message = "Vehicle type is required")
         VehicleType vehicleType,
 
-        VehicleStatus status
+        VehicleStatus status,
+
+        Long driverId
 ) {
+    public VehicleRequest(String vehicleNumber, String brand, String model, String company, VehicleType vehicleType, VehicleStatus status) {
+        this(vehicleNumber, brand, model, company, vehicleType, status, null);
+    }
 }

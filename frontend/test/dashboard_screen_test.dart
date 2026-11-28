@@ -1,44 +1,47 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/models/vehicle.dart';
+import 'package:frontend/models/dashboard_summary.dart';
+import 'package:frontend/models/user.dart';
+import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/providers/dashboard_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/screens/dashboard_screen.dart';
 import 'package:frontend/services/api_exception.dart';
-import 'package:frontend/services/vehicle_api_service.dart';
+import 'package:frontend/services/dashboard_api_service.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
-class FakeSuccessVehicleApiService extends VehicleApiService {
-  final List<Vehicle> mockVehicles;
-  FakeSuccessVehicleApiService(this.mockVehicles)
-      : super(client: MockClient((_) async => http.Response('[]', 200)));
+class FakeSuccessDashboardApiService extends DashboardApiService {
+  final DashboardSummary summary;
+  FakeSuccessDashboardApiService(this.summary)
+      : super(client: MockClient((_) async => http.Response('{}', 200)));
 
   @override
-  Future<List<Vehicle>> getAll() async => mockVehicles;
-
-  @override
-  Future<List<Vehicle>> getVehicles() async => mockVehicles;
+  Future<DashboardSummary> getSummary() async => summary;
 }
 
-class FakeErrorVehicleApiService extends VehicleApiService {
+class FakeErrorDashboardApiService extends DashboardApiService {
   final String errorMsg;
-  FakeErrorVehicleApiService(this.errorMsg)
+  FakeErrorDashboardApiService(this.errorMsg)
       : super(client: MockClient((_) async => http.Response('error', 500)));
 
   @override
-  Future<List<Vehicle>> getAll() async {
-    throw ApiException(statusCode: 500, message: errorMsg);
-  }
-
-  @override
-  Future<List<Vehicle>> getVehicles() async {
+  Future<DashboardSummary> getSummary() async {
     throw ApiException(statusCode: 500, message: errorMsg);
   }
 }
 
-Widget createDashboardTestWidget(VehicleApiService apiService) {
+Widget createDashboardTestWidget({
+  required DashboardApiService apiService,
+  User? user,
+}) {
+  final authProvider = AuthProvider();
+  if (user != null) {
+    authProvider.setUserForTesting(user);
+  }
+
   final router = GoRouter(
     initialLocation: '/dashboard',
     routes: [
@@ -48,21 +51,32 @@ Widget createDashboardTestWidget(VehicleApiService apiService) {
       ),
       GoRoute(
         path: '/vehicles',
-        builder: (context, state) => const Scaffold(body: Text('Vehicles Target Screen')),
+        builder: (context, state) =>
+            const Scaffold(body: Text('Vehicles Screen')),
       ),
       GoRoute(
-        path: '/vehicles/new',
-        builder: (context, state) => const Scaffold(body: Text('New Vehicle Target Screen')),
+        path: '/drivers',
+        builder: (context, state) =>
+            const Scaffold(body: Text('Drivers Screen')),
       ),
       GoRoute(
-        path: '/vehicles/:id/edit',
-        builder: (context, state) => Scaffold(body: Text('Edit Vehicle Target Screen ${state.pathParameters['id']}')),
+        path: '/alerts',
+        builder: (context, state) =>
+            const Scaffold(body: Text('Alerts Screen')),
       ),
     ],
   );
 
-  return ChangeNotifierProvider(
-    create: (_) => VehicleProvider(apiService: apiService),
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+      ChangeNotifierProvider<DashboardProvider>(
+        create: (_) => DashboardProvider(apiService: apiService),
+      ),
+      ChangeNotifierProvider<VehicleProvider>(
+        create: (_) => VehicleProvider(),
+      ),
+    ],
     child: MaterialApp.router(
       routerConfig: router,
     ),
@@ -70,120 +84,118 @@ Widget createDashboardTestWidget(VehicleApiService apiService) {
 }
 
 void main() {
-  final sampleVehicles = [
-    const Vehicle(
-      id: 1,
-      vehicleNumber: 'DHAKA-METRO-GA-11-2233',
-      brand: 'Toyota',
-      model: 'Hiace',
-      company: 'Stark Logistics',
-      vehicleType: 'VAN',
-      status: 'ACTIVE',
+  final sampleSummary = DashboardSummary(
+    vehicles: const VehicleSummary(total: 3, active: 2, inactive: 0, maintenance: 1),
+    drivers: const DriverSummaryStats(
+      total: 5,
+      verified: 4,
+      pending: 1,
+      rejected: 0,
+      incomplete: 0,
+      assigned: 2,
+      available: 2,
     ),
-    const Vehicle(
-      id: 2,
-      vehicleNumber: 'DHAKA-METRO-BA-12-3456',
-      brand: 'Hino',
-      model: '1J Bus',
-      company: 'Stark Transit',
-      vehicleType: 'BUS',
-      status: 'ACTIVE',
+    documents: const DocumentSummary(
+      total: 10,
+      valid: 8,
+      expiringSoon: 1,
+      expired: 1,
+      noExpiry: 0,
+      expiringSoonDays: 30,
     ),
-    const Vehicle(
-      id: 3,
-      vehicleNumber: 'DHAKA-METRO-TA-99-8877',
-      brand: 'Isuzu',
-      model: 'Forward',
-      company: 'Stark Industries',
-      vehicleType: 'TRUCK',
-      status: 'MAINTENANCE',
+    maintenance: const MaintenanceSummaryStats(
+      totalRecords: 12,
+      recordsThisMonth: 2,
+      costThisMonth: 15000.0,
+      totalCost: 120000.0,
+      monthly: [
+        MonthlyMaintenance(month: '2026-06', count: 1, totalCost: 5000.0),
+        MonthlyMaintenance(month: '2026-07', count: 2, totalCost: 15000.0),
+        MonthlyMaintenance(month: '2026-08', count: 3, totalCost: 25000.0),
+        MonthlyMaintenance(month: '2026-09', count: 2, totalCost: 20000.0),
+        MonthlyMaintenance(month: '2026-10', count: 2, totalCost: 20000.0),
+        MonthlyMaintenance(month: '2026-11', count: 2, totalCost: 35000.0),
+      ],
     ),
-  ];
+    recentMaintenance: const [],
+    expiringDocuments: const [],
+  );
 
   group('DashboardScreen', () {
-    testWidgets('renders empty state when no vehicles are in fleet', (tester) async {
-      final fakeService = FakeSuccessVehicleApiService([]);
-      await tester.pumpWidget(createDashboardTestWidget(fakeService));
+    testWidgets('renders KPI metrics and sections when data is loaded for ADMIN',
+        (tester) async {
+      final fakeService = FakeSuccessDashboardApiService(sampleSummary);
+      final adminUser = const User(
+        id: 1,
+        fullName: 'Tony Stark',
+        email: 'tony@stark.com',
+        role: 'ADMIN',
+      );
+
+      await tester.pumpWidget(
+        createDashboardTestWidget(apiService: fakeService, user: adminUser),
+      );
       await tester.pumpAndSettle();
 
-      // Header
-      expect(find.text('Operations Command'), findsOneWidget);
-      expect(find.text('Register vehicle'), findsOneWidget);
-      expect(find.text('View vehicles'), findsOneWidget);
+      // Welcome Banner
+      expect(find.text('Welcome back, Tony Stark'), findsOneWidget);
+      expect(find.text('Register Vehicle'), findsOneWidget);
 
-      // Real summary card shows 0
-      expect(find.text('Total vehicles'), findsOneWidget);
-      expect(find.text('0'), findsOneWidget);
-      expect(find.text('Live Data'), findsOneWidget);
+      // Section Headings
+      expect(find.text('Fleet Readiness'), findsOneWidget);
+      expect(find.text('Compliance & Drivers'), findsOneWidget);
 
-      // Assignment 2 placeholder cards (no fake numbers, marked "Coming soon")
-      expect(find.text('Active vehicles'), findsOneWidget);
-      expect(find.text('Under maintenance'), findsOneWidget);
-      expect(find.text('Documents expiring soon'), findsOneWidget);
-      expect(find.text('Maintenance this month'), findsOneWidget);
-      expect(find.text('Coming soon'), findsNWidgets(4));
-      expect(find.text('--'), findsNWidgets(4));
+      // Vehicle KPIs
+      expect(find.text('Total Vehicles'), findsOneWidget);
+      expect(find.text('Active Fleet'), findsOneWidget);
+      expect(find.text('In Maintenance'), findsOneWidget);
 
-      // Recent vehicles empty state
-      expect(find.text('Recent Vehicles'), findsOneWidget);
-      expect(find.text('No vehicles registered yet'), findsOneWidget);
-      expect(find.text('Add vehicle'), findsOneWidget);
+      // Compliance & Drivers KPIs
+      expect(find.text('Expired Documents'), findsOneWidget);
+      expect(find.text('Expiring Soon (30d)'), findsOneWidget);
+      expect(find.text('Pending Driver Reviews'), findsOneWidget);
+      expect(find.text('Available Drivers'), findsOneWidget);
+
+      // 6-Month Expenditure Chart
+      expect(
+        find.text('Maintenance Expenditure (Last 6 Months)'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('renders live vehicle count and recent vehicles list when data exists', (tester) async {
-      final fakeService = FakeSuccessVehicleApiService(sampleVehicles);
-      await tester.pumpWidget(createDashboardTestWidget(fakeService));
+    testWidgets('register button opens the vehicle form modal', (tester) async {
+      final adminUser = const User(
+        id: 1,
+        fullName: 'Tony Stark',
+        email: 'tony@stark.com',
+        role: 'ADMIN',
+      );
+
+      await tester.pumpWidget(
+        createDashboardTestWidget(
+          apiService: FakeSuccessDashboardApiService(sampleSummary),
+          user: adminUser,
+        ),
+      );
       await tester.pumpAndSettle();
 
-      // Real card shows live count 3
-      expect(find.text('3'), findsOneWidget);
-      expect(find.text('Total vehicles'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('dashboard-register-vehicle-button')));
+      await tester.pumpAndSettle();
 
-      // Recent vehicles list displays vehicle rows
-      expect(find.text('Toyota Hiace'), findsOneWidget);
-      expect(find.text('DHAKA-METRO-GA-11-2233'), findsOneWidget);
-      expect(find.text('Hino 1J Bus'), findsOneWidget);
-      expect(find.text('Isuzu Forward'), findsOneWidget);
-
-      // Muted placeholder cards still show Coming soon and --
-      expect(find.text('Coming soon'), findsNWidgets(4));
-      expect(find.text('--'), findsNWidgets(4));
+      expect(find.byKey(const Key('vehicle-form-dialog')), findsOneWidget);
+      expect(find.text('New Vehicle Screen'), findsNothing);
     });
 
-    testWidgets('renders error state when API fails with retry button', (tester) async {
-      final fakeService = FakeErrorVehicleApiService('Network failure connecting to Neon DB');
-      await tester.pumpWidget(createDashboardTestWidget(fakeService));
+    testWidgets('renders error banner when API fails', (tester) async {
+      final fakeService = FakeErrorDashboardApiService('Failed to fetch summary');
+
+      await tester.pumpWidget(
+        createDashboardTestWidget(apiService: fakeService),
+      );
       await tester.pumpAndSettle();
 
-      // Total vehicles card shows error
-      expect(find.text('Failed to load'), findsOneWidget);
-
-      // Recent vehicles shows error and retry button
-      expect(find.text('Network failure connecting to Neon DB'), findsOneWidget);
-      expect(find.text('Retry'), findsWidgets);
-    });
-
-    testWidgets('quick action and view all buttons navigate correctly', (tester) async {
-      final fakeService = FakeSuccessVehicleApiService(sampleVehicles);
-      await tester.pumpWidget(createDashboardTestWidget(fakeService));
-      await tester.pumpAndSettle();
-
-      // Click "Register vehicle" button (now opens modal dialog)
-      await tester.tap(find.text('Register vehicle'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      expect(find.text('Vehicle Registration Number *'), findsOneWidget);
-
-      // Close modal
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsNothing);
-
-      // Click "View all" in recent vehicles panel
-      await tester.ensureVisible(find.text('View all'));
-      await tester.tap(find.text('View all'));
-      await tester.pumpAndSettle();
-      expect(find.text('Vehicles Target Screen'), findsOneWidget);
+      expect(find.text('Failed to fetch summary'), findsOneWidget);
+      expect(find.byIcon(Icons.refresh), findsOneWidget);
     });
   });
 }

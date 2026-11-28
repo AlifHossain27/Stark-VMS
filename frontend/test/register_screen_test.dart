@@ -16,6 +16,7 @@ class MockSuccessRegisterService extends AuthApiService {
     required String fullName,
     required String email,
     required String password,
+    bool registerAsDriver = false,
   }) async {
     return AuthResponse(
       accessToken: 'token-reg-123',
@@ -38,6 +39,7 @@ class MockConflictRegisterService extends AuthApiService {
     required String fullName,
     required String email,
     required String password,
+    bool registerAsDriver = false,
   }) async {
     throw ApiException(
       statusCode: 409,

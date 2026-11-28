@@ -26,6 +26,7 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
+    private final com.example.backend.repository.DriverRepository driverRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -36,9 +37,11 @@ public class AuthService {
     private String adminPassword;
 
     public AuthService(UserRepository userRepository,
+                       com.example.backend.repository.DriverRepository driverRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService) {
         this.userRepository = userRepository;
+        this.driverRepository = driverRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -57,21 +60,35 @@ public class AuthService {
         }
 
         String passwordHash = passwordEncoder.encode(request.password());
+        boolean isDriver = Boolean.TRUE.equals(request.registerAsDriver());
+        Role role = isDriver ? Role.DRIVER : Role.USER;
 
         User user = new User(
                 request.fullName().trim(),
                 normalizedEmail,
                 passwordHash,
-                Role.USER
+                role
         );
 
         User savedUser = userRepository.save(user);
+
+        com.example.backend.entity.VerificationStatus driverVerificationStatus = null;
+        if (isDriver) {
+            com.example.backend.entity.Driver driver = new com.example.backend.entity.Driver();
+            driver.setUser(savedUser);
+            driver.setFullName(savedUser.getFullName());
+            driver.setEmail(savedUser.getEmail());
+            driver.setVerificationStatus(com.example.backend.entity.VerificationStatus.INCOMPLETE);
+            driverRepository.save(driver);
+            driverVerificationStatus = com.example.backend.entity.VerificationStatus.INCOMPLETE;
+        }
+
         String token = jwtService.generateToken(savedUser);
 
         return new AuthResponse(
                 token,
                 jwtService.getExpirationSeconds(),
-                UserResponse.fromEntity(savedUser)
+                UserResponse.fromEntity(savedUser, driverVerificationStatus)
         );
     }
 
@@ -94,12 +111,19 @@ public class AuthService {
             );
         }
 
+        com.example.backend.entity.VerificationStatus driverVerificationStatus = null;
+        if (user.getRole() == Role.DRIVER) {
+            driverVerificationStatus = driverRepository.findByUserId(user.getId())
+                    .map(com.example.backend.entity.Driver::getVerificationStatus)
+                    .orElse(com.example.backend.entity.VerificationStatus.INCOMPLETE);
+        }
+
         String token = jwtService.generateToken(user);
 
         return new AuthResponse(
                 token,
                 jwtService.getExpirationSeconds(),
-                UserResponse.fromEntity(user)
+                UserResponse.fromEntity(user, driverVerificationStatus)
         );
     }
 
@@ -107,7 +131,15 @@ public class AuthService {
     public UserResponse getCurrentUser(String email) {
         User user = userRepository.findByEmailIgnoreCase(email.trim().toLowerCase())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email " + email));
-        return UserResponse.fromEntity(user);
+
+        com.example.backend.entity.VerificationStatus driverVerificationStatus = null;
+        if (user.getRole() == Role.DRIVER) {
+            driverVerificationStatus = driverRepository.findByUserId(user.getId())
+                    .map(com.example.backend.entity.Driver::getVerificationStatus)
+                    .orElse(com.example.backend.entity.VerificationStatus.INCOMPLETE);
+        }
+
+        return UserResponse.fromEntity(user, driverVerificationStatus);
     }
 
     @Transactional

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/page_response.dart';
 import 'package:frontend/models/user.dart';
 import 'package:frontend/models/vehicle.dart';
 import 'package:frontend/providers/auth_provider.dart';
@@ -21,7 +22,27 @@ class FakeSuccessVehicleApiService extends VehicleApiService {
   Future<List<Vehicle>> getAll() async => mockVehicles;
 
   @override
-  Future<List<Vehicle>> getVehicles() async => mockVehicles;
+  Future<PageResponse<Vehicle>> getVehicles({
+    String? q,
+    String? status,
+    String? vehicleType,
+    String? company,
+    bool? driverAssigned,
+    String? documentAlert,
+    int page = 0,
+    int size = 10,
+    String sort = 'createdAt,desc',
+  }) async {
+    return PageResponse<Vehicle>(
+      content: mockVehicles,
+      page: page,
+      size: size,
+      totalElements: mockVehicles.length,
+      totalPages: 1,
+      first: true,
+      last: true,
+    );
+  }
 }
 
 class FakeErrorVehicleApiService extends VehicleApiService {
@@ -35,7 +56,17 @@ class FakeErrorVehicleApiService extends VehicleApiService {
   }
 
   @override
-  Future<List<Vehicle>> getVehicles() async {
+  Future<PageResponse<Vehicle>> getVehicles({
+    String? q,
+    String? status,
+    String? vehicleType,
+    String? company,
+    bool? driverAssigned,
+    String? documentAlert,
+    int page = 0,
+    int size = 10,
+    String sort = 'createdAt,desc',
+  }) async {
     throw ApiException(statusCode: 500, message: errorMsg);
   }
 }
@@ -63,13 +94,23 @@ Widget createTestWidget(
 
 void main() {
   testWidgets('displays empty state with add button when no vehicles exist', (tester) async {
+    final auth = AuthProvider();
+    auth.setSessionForTest(
+      token: 'admin-token',
+      user: const User(
+        id: 1,
+        fullName: 'Tony Stark',
+        email: 'admin@stark.com',
+        role: 'ADMIN',
+      ),
+    );
     final fakeService = FakeSuccessVehicleApiService([]);
-    await tester.pumpWidget(createTestWidget(fakeService));
+    await tester.pumpWidget(createTestWidget(fakeService, authProvider: auth));
     await tester.pumpAndSettle();
 
-    expect(find.text('No vehicles registered yet'), findsOneWidget);
-    expect(find.text('Get started by adding your first vehicle asset to the Stark Group fleet.'), findsOneWidget);
-    expect(find.text('Register vehicle'), findsWidgets);
+    expect(find.text('No vehicles in the fleet yet'), findsOneWidget);
+    expect(find.text('Get started by registering the first company vehicle.'), findsOneWidget);
+    expect(find.text('Register Vehicle'), findsWidgets);
   });
 
   testWidgets('displays vehicle data with edit and delete action buttons for ADMIN', (tester) async {
@@ -105,13 +146,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('DHAKA-METRO-GA-11-2233'), findsOneWidget);
-    expect(find.text('Toyota'), findsOneWidget);
-    expect(find.text('Hiace'), findsOneWidget);
+    expect(find.text('Toyota Hiace'), findsOneWidget);
     expect(find.text('Stark Logistics'), findsOneWidget);
     expect(find.text('VAN'), findsWidgets);
-    expect(find.text('ACTIVE'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    expect(find.text('ACTIVE'), findsWidgets);
+    expect(find.byKey(const ValueKey('edit-vehicle-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('delete-vehicle-1')), findsOneWidget);
   });
 
   testWidgets('hides delete action button when user is role USER', (tester) async {
@@ -146,8 +186,8 @@ void main() {
     await tester.pumpWidget(createTestWidget(fakeService, authProvider: auth));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+    expect(find.byKey(const ValueKey('edit-vehicle-1')), findsNothing);
+    expect(find.byKey(const ValueKey('delete-vehicle-1')), findsNothing);
   });
 
   testWidgets('displays error state with retry connection button on failure', (tester) async {
@@ -155,8 +195,7 @@ void main() {
     await tester.pumpWidget(createTestWidget(fakeService));
     await tester.pumpAndSettle();
 
-    expect(find.text('Unable to Load Fleet Data'), findsOneWidget);
     expect(find.text('Failed to connect to backend server'), findsOneWidget);
-    expect(find.text('Retry connection'), findsOneWidget);
+    expect(find.byTooltip('Retry'), findsOneWidget);
   });
 }

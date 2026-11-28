@@ -1,3 +1,5 @@
+import 'driver_summary.dart';
+
 class Vehicle {
   static const List<String> vehicleTypes = [
     'CAR',
@@ -21,6 +23,10 @@ class Vehicle {
   final String company;
   final String vehicleType;
   final String status;
+  final DriverSummary? driver;
+  final int expiredDocumentCount;
+  final int expiringSoonDocumentCount;
+  final int? driverId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -32,19 +38,32 @@ class Vehicle {
     required this.company,
     required this.vehicleType,
     this.status = 'ACTIVE',
+    this.driver,
+    this.expiredDocumentCount = 0,
+    this.expiringSoonDocumentCount = 0,
+    this.driverId,
     this.createdAt,
     this.updatedAt,
   });
 
   factory Vehicle.fromJson(Map<String, dynamic> json) {
+    final driverMap = json['driver'] as Map<String, dynamic>?;
+    final parsedDriver =
+        driverMap != null ? DriverSummary.fromJson(driverMap) : null;
     return Vehicle(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       vehicleNumber: json['vehicleNumber'] as String,
       brand: json['brand'] as String,
       model: json['model'] as String,
       company: json['company'] as String? ?? '',
       vehicleType: json['vehicleType'] as String? ?? 'OTHER',
       status: json['status'] as String? ?? 'ACTIVE',
+      driver: parsedDriver,
+      expiredDocumentCount:
+          (json['expiredDocumentCount'] as num?)?.toInt() ?? 0,
+      expiringSoonDocumentCount:
+          (json['expiringSoonDocumentCount'] as num?)?.toInt() ?? 0,
+      driverId: parsedDriver?.id ?? (json['driverId'] as num?)?.toInt(),
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)
           : null,
@@ -63,14 +82,17 @@ class Vehicle {
       'company': company,
       'vehicleType': vehicleType,
       'status': status,
+      if (driver != null) 'driver': driver!.toJson(),
+      'expiredDocumentCount': expiredDocumentCount,
+      'expiringSoonDocumentCount': expiringSoonDocumentCount,
       if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     };
   }
 
-  /// Request body for POST and PUT (excludes read-only fields id, createdAt, updatedAt)
-  Map<String, dynamic> toRequestBody() {
-    return {
+  /// Request body for POST and PUT.
+  Map<String, dynamic> toRequestBody({int? overrideDriverId, bool includeNullDriverId = true}) {
+    final body = <String, dynamic>{
       'vehicleNumber': vehicleNumber.trim().toUpperCase(),
       'brand': brand.trim(),
       'model': model.trim(),
@@ -78,6 +100,11 @@ class Vehicle {
       'vehicleType': vehicleType,
       'status': status,
     };
+    final effectiveDriverId = overrideDriverId ?? driverId;
+    if (effectiveDriverId != null || includeNullDriverId) {
+      body['driverId'] = effectiveDriverId;
+    }
+    return body;
   }
 
   Vehicle copyWith({
@@ -88,6 +115,12 @@ class Vehicle {
     String? company,
     String? vehicleType,
     String? status,
+    DriverSummary? driver,
+    bool clearDriver = false,
+    int? expiredDocumentCount,
+    int? expiringSoonDocumentCount,
+    int? driverId,
+    bool clearDriverId = false,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -99,6 +132,11 @@ class Vehicle {
       company: company ?? this.company,
       vehicleType: vehicleType ?? this.vehicleType,
       status: status ?? this.status,
+      driver: clearDriver ? null : (driver ?? this.driver),
+      expiredDocumentCount: expiredDocumentCount ?? this.expiredDocumentCount,
+      expiringSoonDocumentCount:
+          expiringSoonDocumentCount ?? this.expiringSoonDocumentCount,
+      driverId: clearDriverId ? null : (driverId ?? this.driverId),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

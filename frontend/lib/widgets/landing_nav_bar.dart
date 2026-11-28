@@ -29,6 +29,41 @@ class LandingNavBar extends StatelessWidget {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 1024;
 
+    final wordmark = InkWell(
+      onTap: () => context.go('/'),
+      borderRadius: BorderRadius.circular(AppRadius.input),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.s8),
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(AppRadius.input),
+            ),
+            child: const Icon(
+              Icons.directions_car_filled,
+              color: AppColors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s8),
+          Flexible(
+            child: Text(
+              'STARK VMS',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.h3.copyWith(
+                color: AppColors.white,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(
@@ -53,38 +88,10 @@ class LandingNavBar extends StatelessWidget {
           ),
           child: Row(
             children: [
-              // Wordmark & Logo
-              InkWell(
-                onTap: () => context.go('/'),
-                borderRadius: BorderRadius.circular(AppRadius.input),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.s8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(AppRadius.input),
-                      ),
-                      child: const Icon(
-                        Icons.directions_car_filled,
-                        color: AppColors.white,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.s8),
-                    Text(
-                      'STARK VMS',
-                      style: AppTextStyles.h3.copyWith(
-                        color: AppColors.white,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
+              // Wordmark & Logo. On compact screens it can shrink instead of
+              // pushing the public CTA buttons off the bar.
+              if (isDesktop) wordmark else Expanded(child: wordmark),
+              if (isDesktop) const Spacer() else const SizedBox(width: AppSpacing.s8),
 
               // Navigation Links (Desktop)
               if (isDesktop) ...[
@@ -119,21 +126,23 @@ class LandingNavBar extends StatelessWidget {
                 onPressed: () => context.go('/login'),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isDesktop ? AppSpacing.s12 : AppSpacing.s8,
+                  ),
                 ),
                 child: Text(
                   'Sign in',
                   style: AppTextStyles.button.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
-              const SizedBox(width: AppSpacing.s8),
+              SizedBox(width: isDesktop ? AppSpacing.s8 : AppSpacing.s4),
               ElevatedButton(
                 onPressed: () => context.go('/register'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.white,
                   foregroundColor: AppColors.primary,
                   padding: EdgeInsets.symmetric(
-                    horizontal: isDesktop ? AppSpacing.s16 : AppSpacing.s12,
+                    horizontal: isDesktop ? AppSpacing.s16 : AppSpacing.s8,
                     vertical: AppSpacing.s12,
                   ),
                 ),

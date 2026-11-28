@@ -70,6 +70,7 @@ class AppTextStyles {
     color: AppColors.textPrimary,
     height: 1.5,
   );
+  static const TextStyle bodyMedium = body;
 
   /// Secondary body text and descriptions (caption color per guidelines).
   static const TextStyle bodySmall = TextStyle(
@@ -87,6 +88,8 @@ class AppTextStyles {
     letterSpacing: 0.5,
     height: 1.4,
   );
+  static const TextStyle labelMedium = label;
+  static const TextStyle labelSmall = label;
 
   /// Button labels (component text style; button themes own the colors).
   static const TextStyle button = TextStyle(
@@ -95,6 +98,7 @@ class AppTextStyles {
     letterSpacing: 0.2,
     height: 1.4,
   );
+  static const TextStyle labelLarge = button;
 
   /// Micro captions for dense badges and the landing illustration.
   /// The guidelines name the scale but not the sizes; this keeps the

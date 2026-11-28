@@ -306,12 +306,16 @@ class _LandingScreenState extends State<LandingScreen> {
             color: AppColors.onDarkSubtle,
           ),
           const SizedBox(width: AppSpacing.s8),
-          Text(
-            'Next-Gen Fleet Operations',
-            style: AppTextStyles.label.copyWith(
-              color: AppColors.white,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
+          Flexible(
+            child: Text(
+              'Next-Gen Fleet Operations',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.label.copyWith(
+                color: AppColors.white,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+              ),
             ),
           ),
         ],
@@ -643,12 +647,16 @@ class _HeroFloatingChip extends StatelessWidget {
             child: Icon(icon, size: 14, color: AppColors.primary),
           ),
           const SizedBox(width: AppSpacing.s8),
-          Text(
-            label,
-            style: AppTextStyles.label.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.label.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
         ],

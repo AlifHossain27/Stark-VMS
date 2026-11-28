@@ -23,12 +23,19 @@ class AppColors {
 
   /// White - cards, forms, tables, dialogs.
   static const Color surface = Color(0xFFFFFFFF);
+  static const Color cardBackground = surface;
+  static const Color cardDark = deepBlue;
 
   /// Charcoal - main body text.
   static const Color textPrimary = Color(0xFF1F2933);
 
   /// Charcoal 70% - secondary text, captions, table headers.
   static const Color textSecondary = Color(0xFF5B6670);
+  static const Color textTertiary = textSecondary;
+
+  /// Gradients
+  static const Color headerGradientStart = deepBlue;
+  static const Color headerGradientEnd = primary;
 
   /// Light border - dividers, card and input borders.
   static const Color border = Color(0xFFE1E6EC);
@@ -38,6 +45,15 @@ class AppColors {
 
   /// Red - delete actions and errors ONLY.
   static const Color danger = Color(0xFFD92D20);
+
+  /// Amber - reserved strictly for EXPIRING_SOON document/license indicators.
+  static const Color warning = Color(0xFFB45309);
+
+  /// Amber at ~10% over white for EXPIRING_SOON badge background.
+  static const Color warningTint = Color(0xFFFEF3C7);
+
+  /// Amber border for EXPIRING_SOON badge.
+  static const Color warningTintBorder = Color(0xFFFDE68A);
 
   // ------------------------------------------------------------------
   // Roles implied by the rules of use.

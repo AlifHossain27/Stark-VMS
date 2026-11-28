@@ -10,13 +10,11 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -35,16 +33,19 @@ public class SecurityConfig {
     private final JwtProperties jwtProperties;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
+    private final org.springframework.core.convert.converter.Converter<org.springframework.security.oauth2.jwt.Jwt, org.springframework.security.authentication.AbstractAuthenticationToken> jwtAuthenticationConverter;
 
     @Value("${cors.allowed-origins:*}")
     private String allowedOrigins;
 
     public SecurityConfig(JwtProperties jwtProperties,
                           RestAuthenticationEntryPoint authenticationEntryPoint,
-                          RestAccessDeniedHandler accessDeniedHandler) {
+                          RestAccessDeniedHandler accessDeniedHandler,
+                          org.springframework.core.convert.converter.Converter<org.springframework.security.oauth2.jwt.Jwt, org.springframework.security.authentication.AbstractAuthenticationToken> jwtAuthenticationConverter) {
         this.jwtProperties = jwtProperties;
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
+        this.jwtAuthenticationConverter = jwtAuthenticationConverter;
     }
 
     @Bean
@@ -55,16 +56,55 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable))
                 .authorizeHttpRequests(auth -> auth
+                        // Public endpoints
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers("/h2-console/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.DELETE, "/api/vehicles", "/api/vehicles/**").hasRole("ADMIN")
-                        .requestMatchers("/api/vehicles", "/api/vehicles/**", "/api/auth/me").hasAnyRole("USER", "ADMIN")
-                        .anyRequest().authenticated()
+
+                        // Auth me endpoint (all authenticated users)
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("ADMIN", "USER", "DRIVER")
+
+                        // Drivers self-service (/me) strictly DRIVER only
+                        .requestMatchers("/api/drivers/me").hasRole("DRIVER")
+
+                        // All other driver endpoints strictly ADMIN only
+                        .requestMatchers("/api/drivers", "/api/drivers/**").hasRole("ADMIN")
+
+                        // Presign upload: ADMIN and DRIVER
+                        .requestMatchers(HttpMethod.POST, "/api/uploads/presign").hasAnyRole("ADMIN", "DRIVER")
+
+                        // Dashboard summary: ADMIN and USER
+                        .requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasAnyRole("ADMIN", "USER")
+
+                        // Vehicle maintenance: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
+                        .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasAnyRole("ADMIN", "USER", "DRIVER")
+                        .requestMatchers("/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasRole("ADMIN")
+
+                        // Document alerts: ADMIN and USER
+                        .requestMatchers(HttpMethod.GET, "/api/documents/alerts").hasAnyRole("ADMIN", "USER")
+
+                        // Vehicle documents: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
+                        .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/documents", "/api/vehicles/{vehicleId}/documents/**").hasAnyRole("ADMIN", "USER", "DRIVER")
+                        .requestMatchers("/api/vehicles/{vehicleId}/documents", "/api/vehicles/{vehicleId}/documents/**").hasRole("ADMIN")
+
+                        // Vehicles list: ADMIN and USER (DRIVER is forbidden per matrix)
+                        .requestMatchers(HttpMethod.GET, "/api/vehicles").hasAnyRole("ADMIN", "USER")
+
+                        // Vehicles get one: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
+                        .requestMatchers(HttpMethod.GET, "/api/vehicles/{id}").hasAnyRole("ADMIN", "USER", "DRIVER")
+
+                        // Vehicles write endpoints: ADMIN only
+                        .requestMatchers(HttpMethod.POST, "/api/vehicles").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/vehicles/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/vehicles/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/vehicles/**").hasRole("ADMIN")
+
+                        // Default deny: any other request requires ADMIN
+                        .anyRequest().hasRole("ADMIN")
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt
                                 .decoder(jwtDecoder())
-                                .jwtAuthenticationConverter(jwtAuthenticationConverter())
+                                .jwtAuthenticationConverter(jwtAuthenticationConverter)
                         )
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler)
@@ -85,46 +125,36 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
-            String role = jwt.getClaimAsString("role");
-            if (role != null && !role.isBlank()) {
-                return List.of(new SimpleGrantedAuthority("ROLE_" + role.toUpperCase()));
-            }
-            return Collections.emptyList();
-        });
-        return converter;
-    }
-
-    @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
+        CorsConfiguration config = new CorsConfiguration();
 
-        if (origins.contains("*")) {
-            configuration.addAllowedOriginPattern("*");
-            configuration.setAllowCredentials(false);
+        if (allowedOrigins != null && !allowedOrigins.isBlank()) {
+            if ("*".equals(allowedOrigins.trim())) {
+                config.addAllowedOriginPattern("*");
+            } else {
+                List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .toList();
+                config.setAllowedOrigins(origins);
+            }
         } else {
-            configuration.setAllowedOrigins(origins);
-            configuration.setAllowCredentials(true);
+            config.addAllowedOriginPattern("*");
         }
 
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        configuration.setExposedHeaders(List.of("Location", "Authorization"));
+        config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin"));
+        config.setExposedHeaders(Collections.singletonList("Location"));
+        config.setAllowCredentials(true);
+        config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/**", config);
         return source;
     }
 }
-

@@ -31,8 +31,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.example.backend.entity.User;
+import com.example.backend.repository.UserRepository;
+import com.example.backend.security.DatabaseUserJwtAuthenticationConverter;
+import org.junit.jupiter.api.BeforeEach;
+import java.util.Optional;
+
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, JwtProperties.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class})
+@Import({SecurityConfig.class, JwtProperties.class, RestAuthenticationEntryPoint.class, RestAccessDeniedHandler.class, DatabaseUserJwtAuthenticationConverter.class})
 class AuthControllerTest {
 
     @Autowired
@@ -40,6 +46,15 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private UserRepository userRepository;
+
+    @BeforeEach
+    void setUp() {
+        User user = new User("Tony Stark", "tony@stark.com", "hash", Role.USER);
+        when(userRepository.findByEmailIgnoreCase("tony@stark.com")).thenReturn(Optional.of(user));
+    }
 
     @Test
     void register_success_shouldReturn201() throws Exception {

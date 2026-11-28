@@ -92,20 +92,29 @@ class HeroMockDashboard extends StatelessWidget {
 
                 Row(
                   children: [
-                    Text(
-                      'REGISTERED ASSETS',
-                      style: AppTextStyles.micro.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
+                    Expanded(
+                      child: Text(
+                        'REGISTERED ASSETS',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.micro.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      'LIVE PREVIEW',
-                      style: AppTextStyles.micro.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
+                    const SizedBox(width: AppSpacing.s8),
+                    Flexible(
+                      child: Text(
+                        'LIVE PREVIEW',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: AppTextStyles.micro.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                        ),
                       ),
                     ),
                   ],

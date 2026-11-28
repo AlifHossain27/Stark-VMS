@@ -2,6 +2,7 @@ package com.example.backend.entity;
 
 public enum Role {
     ADMIN,
-    USER
+    USER,
+    DRIVER
 }
 

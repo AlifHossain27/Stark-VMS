@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/auth_response.dart';
 import 'package:frontend/models/user.dart';
@@ -30,6 +29,7 @@ class MockSuccessAuthApiService extends AuthApiService {
     required String fullName,
     required String email,
     required String password,
+    bool registerAsDriver = false,
   }) async {
     return AuthResponse(
       accessToken: 'fake-jwt-token-register',
@@ -72,6 +72,7 @@ class MockErrorAuthApiService extends AuthApiService {
     required String fullName,
     required String email,
     required String password,
+    bool registerAsDriver = false,
   }) async {
     throw ApiException(
       statusCode: 409,

@@ -73,6 +73,45 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
     }
 
+    @ExceptionHandler(com.example.backend.storage.StorageException.class)
+    public ResponseEntity<ErrorResponse> handleStorageException(com.example.backend.storage.StorageException ex) {
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.BAD_GATEWAY.value(),
+                HttpStatus.BAD_GATEWAY.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                null
+        );
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(error);
+    }
+
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimitException(RateLimitException ex) {
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                null
+        );
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(error);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+        ErrorResponse error = new ErrorResponse(
+                Instant.now(),
+                HttpStatus.CONFLICT.value(),
+                HttpStatus.CONFLICT.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                ex.getFieldErrors()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateResourceException ex) {
         ErrorResponse error = new ErrorResponse(
@@ -88,11 +127,35 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        String causeMsg = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : "";
+        if (causeMsg.toLowerCase().contains("driver_id") || causeMsg.toLowerCase().contains("uk_vehicles_driver_id")) {
+            ErrorResponse error = new ErrorResponse(
+                    Instant.now(),
+                    HttpStatus.CONFLICT.value(),
+                    HttpStatus.CONFLICT.getReasonPhrase(),
+                    "DRIVER_ALREADY_ASSIGNED",
+                    "Driver is already assigned to another vehicle",
+                    Map.of("driverId", "already assigned")
+            );
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+        }
+        if (causeMsg.toLowerCase().contains("license_number") || causeMsg.toLowerCase().contains("uk_drivers_license_number")) {
+            ErrorResponse error = new ErrorResponse(
+                    Instant.now(),
+                    HttpStatus.CONFLICT.value(),
+                    HttpStatus.CONFLICT.getReasonPhrase(),
+                    "DUPLICATE_LICENSE_NUMBER",
+                    "License number already exists",
+                    Map.of("licenseNumber", "already exists")
+            );
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+        }
         ErrorResponse error = new ErrorResponse(
                 Instant.now(),
                 HttpStatus.CONFLICT.value(),
                 HttpStatus.CONFLICT.getReasonPhrase(),
-                "Database constraint violation: " + ex.getMostSpecificCause().getMessage(),
+                "RESOURCE_CONFLICT",
+                "Database constraint violation",
                 Map.of("vehicleNumber", "already exists")
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
@@ -159,14 +222,18 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                ex.getCode(),
                 ex.getMessage(),
-                ex.getFieldErrors().isEmpty() ? null : ex.getFieldErrors()
+                ex.getFieldErrors()
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneralException(Exception ex) {
+        log.error("Unhandled exception in GlobalExceptionHandler: ", ex);
         ErrorResponse error = new ErrorResponse(
                 Instant.now(),
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),

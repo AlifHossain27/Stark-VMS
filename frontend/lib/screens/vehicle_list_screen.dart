@@ -1,27 +1,37 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+
 import '../models/vehicle.dart';
 import '../providers/auth_provider.dart';
 import '../providers/vehicle_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/delete_confirmation_dialog.dart';
-import '../widgets/page_header.dart';
-import '../widgets/status_badge.dart';
-import '../widgets/vehicle_card.dart';
+import '../theme/motion.dart';
+import '../widgets/app_avatar.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/badges.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/pager.dart';
+import '../widgets/skeletons.dart';
+import '../widgets/vehicle_details_dialog.dart';
 import '../widgets/vehicle_form_dialog.dart';
 
 class VehicleListScreen extends StatefulWidget {
-  final void Function(BuildContext context, [Vehicle? vehicle])? onNavigateToForm;
-  final void Function(BuildContext context, Vehicle vehicle)? onDeleteVehicle;
   final bool showNavBar;
+  final void Function(BuildContext context, [Vehicle? vehicle])?
+  onNavigateToForm;
+  final void Function(BuildContext context, Vehicle vehicle)? onDeleteVehicle;
 
   const VehicleListScreen({
     super.key,
+    this.showNavBar = true,
     this.onNavigateToForm,
     this.onDeleteVehicle,
-    this.showNavBar = true,
   });
 
   @override
@@ -30,10 +40,15 @@ class VehicleListScreen extends StatefulWidget {
 
 class _VehicleListScreenState extends State<VehicleListScreen> {
   final TextEditingController _searchController = TextEditingController();
-  String _selectedTypeFilter = 'ALL';
+  bool _filtersExpanded = false;
 
-  static const List<String> _filterTypes = [
-    'ALL',
+  static const List<String> _statusOptions = [
+    'ACTIVE',
+    'INACTIVE',
+    'MAINTENANCE',
+  ];
+
+  static const List<String> _typeOptions = [
     'CAR',
     'VAN',
     'TRUCK',
@@ -46,7 +61,9 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<VehicleProvider>().fetchVehicles();
+      final provider = context.read<VehicleProvider>();
+      _searchController.text = provider.searchQuery;
+      provider.fetchVehicles();
     });
   }
 
@@ -56,405 +73,641 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     super.dispose();
   }
 
-  void _openFormModal(BuildContext context, [Vehicle? vehicle]) {
-    if (widget.onNavigateToForm != null) {
-      widget.onNavigateToForm!(context, vehicle);
-    } else {
-      VehicleFormDialog.show(context, vehicle);
-    }
-  }
-
-  Future<void> _handleDelete(BuildContext context, Vehicle vehicle) async {
+  Future<void> _handleDelete(Vehicle vehicle) async {
     if (widget.onDeleteVehicle != null) {
       widget.onDeleteVehicle!(context, vehicle);
       return;
     }
+    final confirmed = await ConfirmDialog.show(
+      context: context,
+      title: 'Delete Vehicle',
+      message:
+          'Are you sure you want to delete ${vehicle.vehicleNumber} (${vehicle.brand} ${vehicle.model})? All attached documents and maintenance records will also be deleted.',
+      confirmLabel: 'Delete Vehicle',
+      destructive: true,
+    );
 
-    final confirmed = await DeleteConfirmationDialog.show(context, vehicle);
-    if (confirmed == true && context.mounted) {
-      final provider = context.read<VehicleProvider>();
+    if (confirmed && mounted) {
       try {
-        await provider.deleteVehicle(vehicle.id);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Vehicle ${vehicle.vehicleNumber} was removed from the fleet.'),
-              backgroundColor: AppColors.success,
-            ),
+        await context.read<VehicleProvider>().deleteVehicle(vehicle.id);
+        if (mounted) {
+          AppToast.success(
+            context,
+            'Vehicle ${vehicle.vehicleNumber} was successfully deleted.',
+            title: 'Vehicle deleted',
           );
         }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to delete vehicle: $e'),
-              backgroundColor: AppColors.danger,
-            ),
+      } catch (_) {
+        if (mounted) {
+          AppToast.error(
+            context,
+            'Unable to delete the vehicle. Please try again.',
+            title: 'Delete failed',
           );
         }
       }
     }
   }
 
-  List<Vehicle> _filterVehicles(List<Vehicle> allVehicles) {
-    final query = _searchController.text.trim().toLowerCase();
-    return allVehicles.where((v) {
-      final matchesType = _selectedTypeFilter == 'ALL' ||
-          v.vehicleType.toUpperCase() == _selectedTypeFilter;
-      final matchesQuery = query.isEmpty ||
-          v.vehicleNumber.toLowerCase().contains(query) ||
-          v.brand.toLowerCase().contains(query) ||
-          v.model.toLowerCase().contains(query) ||
-          v.company.toLowerCase().contains(query);
-      return matchesType && matchesQuery;
-    }).toList();
+  Future<void> _openVehicleForm([Vehicle? vehicle]) async {
+    if (widget.onNavigateToForm != null) {
+      widget.onNavigateToForm!(context, vehicle);
+      return;
+    }
+    await VehicleFormDialog.show(context, vehicle);
   }
 
-  /// Neutral type chip (CAR/VAN/TRUCK/...): neutral tint with secondary
-  /// text. Type categories are not status, so they stay neutral.
-  Widget _buildTypeChip(String type) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s8,
-        vertical: AppSpacing.s4,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.neutralTint,
-        borderRadius: BorderRadius.circular(AppRadius.input),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: const BoxDecoration(
-              color: AppColors.textSecondary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.s4),
-          Text(
-            type,
-            style: AppTextStyles.label.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
+  Future<void> _showVehicleDetails(Vehicle vehicle) async {
+    await VehicleDetailsDialog.show(context, vehicle);
+  }
+
+  Future<void> _handleQuickStatusChange(
+    Vehicle vehicle,
+    String newStatus,
+  ) async {
+    if (vehicle.status == newStatus) return;
+    final success = await context.read<VehicleProvider>().patchVehicleStatus(
+      vehicle.id,
+      newStatus,
     );
+    if (success && mounted) {
+      AppToast.info(
+        context,
+        'Status of ${vehicle.vehicleNumber} changed to $newStatus',
+        title: 'Status updated',
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<VehicleProvider>();
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth >= 1024;
-    final isTablet = screenWidth >= 600 && screenWidth < 1024;
-
-    final filteredVehicles = _filterVehicles(provider.vehicles);
+    final vehicleProvider = context.watch<VehicleProvider>();
+    final authProvider = context.watch<AuthProvider>();
+    final isAdmin = authProvider.isAdmin;
+    final isDesktop = MediaQuery.of(context).size.width >= 700;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: RefreshIndicator(
-        onRefresh: () => provider.fetchVehicles(),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(isDesktop ? AppSpacing.s32 : AppSpacing.s16),
-          physics: const AlwaysScrollableScrollPhysics(),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        child: AppEntrance(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Directory Header with Actions
-              _buildDirectoryHeader(context, provider, isDesktop),
-              const SizedBox(height: AppSpacing.s16),
+              // Page Header & Top CTA
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final titleColumn = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Fleet Vehicles',
+                        style: AppTextStyles.h1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Monitor, filter, and manage corporate fleet inventory.',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  );
+                  Widget? registerButton;
+                  if (isAdmin) {
+                    registerButton = ElevatedButton.icon(
+                      key: const Key('register-vehicle-button'),
+                      onPressed: () => _openVehicleForm(),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Register Vehicle'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.cardBackground,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.input),
+                        ),
+                      ),
+                    );
+                  }
 
-              // 2. Search & Filter Bar
-              _buildFilterBar(context, provider.vehicles.length, filteredVehicles.length, isDesktop),
-              const SizedBox(height: AppSpacing.s16),
+                  if (constraints.maxWidth < 600) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        titleColumn,
+                        if (registerButton != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          registerButton,
+                        ],
+                      ],
+                    );
+                  }
 
-              // 3. Main Directory Body
-              _buildDirectoryBody(context, provider, filteredVehicles, isDesktop, isTablet),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDirectoryHeader(
-    BuildContext context,
-    VehicleProvider provider,
-    bool isDesktop,
-  ) {
-    return PageHeader(
-      title: 'Fleet Directory',
-      subtitle: 'Inspect, search, edit specifications, and manage Stark fleet database records.',
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.s8,
-          vertical: AppSpacing.s4,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.primaryTint,
-          borderRadius: BorderRadius.circular(AppRadius.input),
-        ),
-        child: Text(
-          '${provider.vehicles.length} assets',
-          style: AppTextStyles.label.copyWith(
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
-          ),
-        ),
-      ),
-      actions: _buildHeaderButtons(context, provider),
-    );
-  }
-
-  Widget _buildHeaderButtons(BuildContext context, VehicleProvider provider) {
-    return Wrap(
-      spacing: AppSpacing.s12,
-      runSpacing: AppSpacing.s8,
-      children: [
-        OutlinedButton.icon(
-          onPressed: () => provider.fetchVehicles(),
-          icon: const Icon(Icons.refresh_rounded, size: 16),
-          label: const Text('Refresh'),
-        ),
-        // The one primary action of this view.
-        ElevatedButton.icon(
-          onPressed: () => _openFormModal(context),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('Register vehicle'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFilterBar(
-    BuildContext context,
-    int totalCount,
-    int filteredCount,
-    bool isDesktop,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s16,
-        vertical: AppSpacing.s12,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              // Search Input (fill, borders and focus colors from the theme)
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: 'Search by vehicle number, brand, model, or company...',
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() {});
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                  ),
-                ),
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: titleColumn),
+                      ?registerButton,
+                    ],
+                  );
+                },
               ),
-              const SizedBox(width: AppSpacing.s12),
-              Text(
-                'Showing $filteredCount of $totalCount',
-                style: AppTextStyles.label,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s12),
+              const SizedBox(height: AppSpacing.xl),
 
-          // Filter Pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _filterTypes.map((type) {
-                final isSelected = _selectedTypeFilter == type;
-                return Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.s8),
-                  child: FilterChip(
-                    label: Text(type),
-                    selected: isSelected,
-                    onSelected: (val) {
-                      setState(() {
-                        _selectedTypeFilter = type;
-                      });
-                    },
-                    labelStyle: isSelected
-                        ? AppTextStyles.label.copyWith(color: AppColors.white)
-                        : AppTextStyles.label,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDirectoryBody(
-    BuildContext context,
-    VehicleProvider provider,
-    List<Vehicle> vehicles,
-    bool isDesktop,
-    bool isTablet,
-  ) {
-    if (provider.isLoading && provider.vehicles.isEmpty) {
-      return Container(
-        height: 320,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.border),
-          boxShadow: AppShadows.card,
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(strokeWidth: 2.5),
-            SizedBox(height: AppSpacing.s16),
-            Text(
-              'Loading fleet assets from Spring Boot database...',
-              style: AppTextStyles.bodySmall,
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (provider.hasError && provider.vehicles.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.s48),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.border),
-          boxShadow: AppShadows.card,
-        ),
-        child: Center(
-          child: Column(
-            children: [
-              const Icon(Icons.cloud_off_rounded, size: 48, color: AppColors.danger),
-              const SizedBox(height: AppSpacing.s12),
-              const Text(
-                'Unable to Load Fleet Data',
-                style: AppTextStyles.h3,
-              ),
-              const SizedBox(height: AppSpacing.s4),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Text(
-                  provider.errorMessage ?? 'Connection to database server timed out.',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.bodySmall,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-              OutlinedButton.icon(
-                onPressed: () => provider.fetchVehicles(),
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('Retry connection'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (vehicles.isEmpty) {
-      final isFiltered = _searchController.text.isNotEmpty || _selectedTypeFilter != 'ALL';
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.s48),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.border),
-          boxShadow: AppShadows.card,
-        ),
-        child: Center(
-          child: Column(
-            children: [
+              // Search & Filter Toolbar Card
               Container(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                decoration: const BoxDecoration(
-                  color: AppColors.neutralTint,
-                  shape: BoxShape.circle,
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      offset: const Offset(0, 2),
+                      blurRadius: 8,
+                    ),
+                  ],
                 ),
-                child: const Icon(
-                  Icons.directions_car_outlined,
-                  size: 40,
-                  color: AppColors.textSecondary,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        // Search bar
+                        Expanded(
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (v) => vehicleProvider.setSearchQuery(v),
+                            decoration: InputDecoration(
+                              hintText: 'Search by vehicle number, brand, model, company...',
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 18),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        vehicleProvider.setSearchQuery('');
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: AppColors.surface,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(
+                                  color: AppColors.border,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+
+                        // Filters Toggle Button with Badge Count
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _filtersExpanded = !_filtersExpanded;
+                            });
+                          },
+                          icon: Icon(
+                            _filtersExpanded
+                                ? Icons.filter_list_off
+                                : Icons.filter_list,
+                            size: 18,
+                            color: vehicleProvider.activeFiltersCount > 0
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          label: Row(
+                            children: [
+                              Text(
+                                'Filters',
+                                style: AppTextStyles.labelMedium.copyWith(
+                                  color: vehicleProvider.activeFiltersCount > 0
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                              if (vehicleProvider.activeFiltersCount > 0) ...[
+                                const SizedBox(width: AppSpacing.xs),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '${vehicleProvider.activeFiltersCount}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
+                            ),
+                            side: BorderSide(
+                              color: vehicleProvider.activeFiltersCount > 0
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Expandable Filter Panel
+                    AnimatedCrossFade(
+                      firstChild: const SizedBox.shrink(),
+                      secondChild: Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Divider(color: AppColors.border),
+                            const SizedBox(height: AppSpacing.md),
+
+                            // Filter Row 1: Status & Driver Assigned
+                            Wrap(
+                              spacing: AppSpacing.xl,
+                              runSpacing: AppSpacing.md,
+                              children: [
+                                // Status Filter
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Status',
+                                      style: AppTextStyles.labelSmall,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Wrap(
+                                      spacing: AppSpacing.xs,
+                                      children: [
+                                        _buildFilterChip(
+                                          label: 'All',
+                                          selected:
+                                              vehicleProvider.status == null,
+                                          onSelected: () => vehicleProvider
+                                              .setStatusFilter(null),
+                                        ),
+                                        for (final s in _statusOptions)
+                                          _buildFilterChip(
+                                            label: s,
+                                            selected:
+                                                vehicleProvider.status == s,
+                                            onSelected: () => vehicleProvider
+                                                .setStatusFilter(s),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+
+                                // Driver Assignment Filter
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Driver Assigned',
+                                      style: AppTextStyles.labelSmall,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Wrap(
+                                      spacing: AppSpacing.xs,
+                                      children: [
+                                        _buildFilterChip(
+                                          label: 'All',
+                                          selected:
+                                              vehicleProvider.driverAssigned ==
+                                              null,
+                                          onSelected: () => vehicleProvider
+                                              .setDriverAssignedFilter(null),
+                                        ),
+                                        _buildFilterChip(
+                                          label: 'Assigned',
+                                          selected:
+                                              vehicleProvider.driverAssigned ==
+                                              true,
+                                          onSelected: () => vehicleProvider
+                                              .setDriverAssignedFilter(true),
+                                        ),
+                                        _buildFilterChip(
+                                          label: 'Unassigned',
+                                          selected:
+                                              vehicleProvider.driverAssigned ==
+                                              false,
+                                          onSelected: () => vehicleProvider
+                                              .setDriverAssignedFilter(false),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+
+                                // Document Alert Filter
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Document Alerts',
+                                      style: AppTextStyles.labelSmall,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Wrap(
+                                      spacing: AppSpacing.xs,
+                                      children: [
+                                        _buildFilterChip(
+                                          label: 'All',
+                                          selected:
+                                              vehicleProvider.documentAlert ==
+                                              null,
+                                          onSelected: () => vehicleProvider
+                                              .setDocumentAlertFilter(null),
+                                        ),
+                                        _buildFilterChip(
+                                          label: 'Expired',
+                                          selected:
+                                              vehicleProvider.documentAlert ==
+                                              'EXPIRED',
+                                          onSelected: () => vehicleProvider
+                                              .setDocumentAlertFilter(
+                                                'EXPIRED',
+                                              ),
+                                        ),
+                                        _buildFilterChip(
+                                          label: 'Expiring Soon',
+                                          selected:
+                                              vehicleProvider.documentAlert ==
+                                              'EXPIRING_SOON',
+                                          onSelected: () => vehicleProvider
+                                              .setDocumentAlertFilter(
+                                                'EXPIRING_SOON',
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+
+                            // Filter Row 2: Vehicle Type & Reset Action
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final vehicleTypeFilter = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Vehicle Type',
+                                      style: AppTextStyles.labelSmall,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.md,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.input,
+                                        ),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
+                                      ),
+                                      child: DropdownButtonHideUnderline(
+                                        child: DropdownButton<String?>(
+                                          value: vehicleProvider.vehicleType,
+                                          hint: const Text('All Types'),
+                                          items: [
+                                            const DropdownMenuItem(
+                                              value: null,
+                                              child: Text('All Types'),
+                                            ),
+                                            for (final t in _typeOptions)
+                                              DropdownMenuItem(
+                                                value: t,
+                                                child: Text(t),
+                                              ),
+                                          ],
+                                          onChanged: (v) => vehicleProvider
+                                              .setVehicleTypeFilter(v),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                                final resetAction =
+                                    vehicleProvider.activeFiltersCount > 0
+                                    ? TextButton.icon(
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          vehicleProvider.resetFilters();
+                                        },
+                                        icon: const Icon(
+                                          Icons.refresh,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Reset All Filters'),
+                                      )
+                                    : null;
+
+                                if (constraints.maxWidth < 600) {
+                                  return Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    spacing: AppSpacing.md,
+                                    runSpacing: AppSpacing.sm,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      vehicleTypeFilter,
+                                      ?resetAction,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    vehicleTypeFilter,
+                                    const Spacer(),
+                                    ?resetAction,
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      crossFadeState: _filtersExpanded
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      duration: Motion.base,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.s16),
-              Text(
-                isFiltered ? 'No matching vehicles found' : 'No vehicles registered yet',
-                style: AppTextStyles.h3,
-              ),
-              const SizedBox(height: AppSpacing.s4),
-              Text(
-                isFiltered
-                    ? 'Try clearing your search query or switching the category filter.'
-                    : 'Get started by adding your first vehicle asset to the Stark Group fleet.',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodySmall,
-              ),
-              const SizedBox(height: AppSpacing.s16),
-              if (isFiltered)
-                OutlinedButton(
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _selectedTypeFilter = 'ALL';
-                    });
-                  },
-                  child: const Text('Clear filters'),
+              const SizedBox(height: AppSpacing.xl),
+
+              // Error display
+              if (vehicleProvider.errorMessage != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerTint,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: AppColors.danger),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          vehicleProvider.errorMessage!,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh),
+                        onPressed: () => vehicleProvider.fetchVehicles(),
+                        tooltip: 'Retry',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              // Content Area: Loading, Empty, or Data
+              if (vehicleProvider.isLoading)
+                const SkeletonTableRows(rows: 8)
+              else if (vehicleProvider.vehicles.isEmpty)
+                EmptyState(
+                  icon: Icons.directions_car_outlined,
+                  title:
+                      vehicleProvider.activeFiltersCount > 0 ||
+                          _searchController.text.isNotEmpty
+                      ? 'No vehicles match your search or filters'
+                      : 'No vehicles in the fleet yet',
+                  message:
+                      vehicleProvider.activeFiltersCount > 0 ||
+                          _searchController.text.isNotEmpty
+                      ? 'Try adjusting your search criteria or resetting filters.'
+                      : (isAdmin
+                            ? 'Get started by registering the first company vehicle.'
+                            : 'No fleet vehicles have been added to the system.'),
+                  actionLabel:
+                      vehicleProvider.activeFiltersCount > 0 ||
+                          _searchController.text.isNotEmpty
+                      ? 'Clear Filters'
+                      : (isAdmin ? 'Register Vehicle' : null),
+                  onAction:
+                      vehicleProvider.activeFiltersCount > 0 ||
+                          _searchController.text.isNotEmpty
+                      ? () {
+                          _searchController.clear();
+                          vehicleProvider.resetFilters();
+                        }
+                      : (isAdmin
+                            ? () => _openVehicleForm()
+                            : null),
                 )
+              else if (isDesktop)
+                _buildDesktopTable(vehicleProvider, isAdmin)
               else
-                OutlinedButton.icon(
-                  onPressed: () => _openFormModal(context),
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Register vehicle'),
+                _buildMobileCardList(vehicleProvider, isAdmin),
+
+              const SizedBox(height: AppSpacing.xl),
+
+              // Pager
+              if (!vehicleProvider.isLoading &&
+                  vehicleProvider.pagedVehicles.totalElements > 0)
+                SizedBox(
+                  key: const Key('vehicles-pager'),
+                  width: double.infinity,
+                  child: Pager(
+                    page: vehicleProvider.page,
+                    size: vehicleProvider.size,
+                    totalElements: vehicleProvider.pagedVehicles.totalElements,
+                    totalPages: vehicleProvider.pagedVehicles.totalPages,
+                    first: vehicleProvider.pagedVehicles.first,
+                    last: vehicleProvider.pagedVehicles.last,
+                    onPageChanged: (newPage) => vehicleProvider.setPage(newPage),
+                    onSizeChanged: (newSize) =>
+                        vehicleProvider.setPageSize(newSize),
+                  ),
                 ),
             ],
           ),
         ),
-      );
-    }
-
-    final isAdmin = context.watch<AuthProvider?>()?.isAdmin ?? false;
-
-    // Modern Responsive Data Display
-    return isDesktop
-        ? _buildModernDesktopTable(context, vehicles, isAdmin)
-        : _buildModernCardList(context, vehicles, isAdmin);
+      ),
+    );
   }
 
-  Widget _buildModernDesktopTable(BuildContext context, List<Vehicle> vehicles, bool isAdmin) {
+  Widget _buildFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onSelected,
+  }) {
+    return FilterChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      selectedColor: AppColors.primaryTint,
+      checkmarkColor: AppColors.primary,
+      labelStyle: TextStyle(
+        color: selected ? AppColors.primary : AppColors.textSecondary,
+        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+        fontSize: 12,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.border,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopTable(VehicleProvider provider, bool isAdmin) {
     return Container(
+      key: const Key('vehicles-table'),
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -462,150 +715,408 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
         border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final dynamicSpacing = ((constraints.maxWidth - 720) / 6).clamp(20.0, 60.0);
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: DataTable(
-                  horizontalMargin: AppSpacing.s24,
-                  columnSpacing: dynamicSpacing,
-                  dataRowMinHeight: 58,
-                  dataRowMaxHeight: 58,
-                  columns: const [
-                    DataColumn(label: Text('VEHICLE NUMBER')),
-                    DataColumn(label: Text('BRAND')),
-                    DataColumn(label: Text('MODEL')),
-                    DataColumn(label: Text('COMPANY')),
-                    DataColumn(label: Text('TYPE')),
-                    DataColumn(label: Text('STATUS')),
-                    DataColumn(label: Text('ACTIONS')),
-                  ],
-                  rows: vehicles.map((v) {
-                    return DataRow(
-                      cells: [
-                        // Vehicle Number
-                        DataCell(
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.s8,
-                              vertical: AppSpacing.s4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.neutralTint,
-                              borderRadius: BorderRadius.circular(AppRadius.input),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Text(
-                              v.vehicleNumber,
-                              style: AppTextStyles.label.copyWith(
-                                fontFamily: 'monospace',
-                                color: AppColors.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                        // Brand
-                        DataCell(
-                          Row(
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tableWidth = math.max(constraints.maxWidth, 1024.0);
+          final dynamicSpacing = math.max(
+            AppSpacing.s24,
+            AppSpacing.s24 + (tableWidth - 1024.0) / 7,
+          );
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: tableWidth),
+              child: DataTable(
+                columnSpacing: dynamicSpacing,
+                horizontalMargin: AppSpacing.s24,
+                headingRowColor: WidgetStateProperty.all(AppColors.background),
+                columns: const [
+                  DataColumn(label: Text('VEHICLE NUMBER')),
+                  DataColumn(label: Text('MAKE & MODEL')),
+                  DataColumn(label: Text('TYPE')),
+                  DataColumn(label: Text('COMPANY')),
+                  DataColumn(label: Text('ASSIGNED DRIVER')),
+                  DataColumn(label: Text('ALERTS')),
+                  DataColumn(label: Text('ACTIONS')),
+                ],
+                rows: provider.vehicles.map((vehicle) {
+                  return DataRow(
+                    cells: [
+                      // 1. Vehicle Number + Status Badge
+                      DataCell(
+                        InkWell(
+                          onTap: () => _showVehicleDetails(vehicle),
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(AppSpacing.s8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryTint,
-                                  borderRadius: BorderRadius.circular(AppRadius.input),
-                                ),
-                                child: const Icon(
-                                  Icons.directions_car_rounded,
-                                  size: 16,
+                              Text(
+                                vehicle.vehicleNumber,
+                                style: AppTextStyles.body.copyWith(
+                                  fontWeight: FontWeight.w700,
                                   color: AppColors.primary,
                                 ),
                               ),
                               const SizedBox(width: AppSpacing.s8),
-                              Text(
-                                v.brand,
-                                style: AppTextStyles.body.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                              if (isAdmin)
+                                PopupMenuButton<String>(
+                                  tooltip: 'Change status',
+                                  onSelected: (newStatus) =>
+                                      _handleQuickStatusChange(
+                                        vehicle,
+                                        newStatus,
+                                      ),
+                                  itemBuilder: (ctx) => [
+                                    for (final s in _statusOptions)
+                                      PopupMenuItem(
+                                        value: s,
+                                        child: Row(
+                                          children: [
+                                            StatusBadge(status: s),
+                                            if (vehicle.status == s) ...[
+                                              const SizedBox(width: 8),
+                                              const Icon(
+                                                Icons.check,
+                                                size: 16,
+                                                color: AppColors.primary,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                  child: StatusBadge(status: vehicle.status),
+                                )
+                              else
+                                StatusBadge(status: vehicle.status),
                             ],
                           ),
                         ),
-                        // Model
-                        DataCell(
-                          Text(
-                            v.model,
+                      ),
+
+                      // 2. Make & Model
+                      DataCell(
+                        Text(
+                          '${vehicle.brand} ${vehicle.model}',
+                          style: AppTextStyles.body,
+                        ),
+                      ),
+
+                      // 3. Type
+                      DataCell(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s8,
+                            vertical: AppSpacing.s4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.input,
+                            ),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Text(
+                            vehicle.vehicleType,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textPrimary,
+                              color: AppColors.textSecondary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                        // Company
-                        DataCell(
-                          Text(
-                            v.company,
-                            style: AppTextStyles.bodySmall.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        // Type Badge
-                        DataCell(_buildTypeChip(v.vehicleType)),
-                        // Status Badge
-                        DataCell(StatusBadge(status: v.status)),
-                        // Action Buttons
-                        DataCell(
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                tooltip: 'Edit Vehicle',
-                                color: AppColors.primary,
-                                hoverColor: AppColors.primaryTint,
-                                onPressed: () => _openFormModal(context, v),
-                              ),
-                              if (isAdmin) ...[
-                                const SizedBox(width: AppSpacing.s4),
-                                IconButton(
-                                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                  tooltip: 'Delete Vehicle',
-                                  color: AppColors.danger,
-                                  hoverColor: AppColors.dangerTint,
-                                  onPressed: () => _handleDelete(context, v),
+                      ),
+
+                      // 4. Company
+                      DataCell(
+                        Text(vehicle.company, style: AppTextStyles.body),
+                      ),
+
+                      // 5. Assigned Driver
+                      DataCell(
+                        vehicle.driver != null
+                            ? InkWell(
+                                onTap: isAdmin
+                                    ? () => context.go(
+                                        '/drivers/${vehicle.driver!.id}',
+                                      )
+                                    : null,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppAvatar(
+                                      name: vehicle.driver!.fullName,
+                                      imageUrl:
+                                          vehicle.driver!.profilePictureUrl,
+                                      size: AvatarSize.small,
+                                    ),
+                                    const SizedBox(width: AppSpacing.s8),
+                                    Text(
+                                      vehicle.driver!.fullName,
+                                      style: AppTextStyles.bodySmall.copyWith(
+                                        color: isAdmin
+                                            ? AppColors.primary
+                                            : AppColors.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ],
-                          ),
+                              )
+                            : Text(
+                                '—',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                      ),
+
+                      // 6. Alerts
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (vehicle.expiredDocumentCount > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  right: AppSpacing.s8,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.s8,
+                                    vertical: AppSpacing.s4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.dangerTint,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.input,
+                                    ),
+                                    border: Border.all(
+                                      color: AppColors.danger.withAlpha(80),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.warning_amber_rounded,
+                                        size: 14,
+                                        color: AppColors.danger,
+                                      ),
+                                      const SizedBox(width: AppSpacing.s4),
+                                      Text(
+                                        '${vehicle.expiredDocumentCount} expired',
+                                        style: const TextStyle(
+                                          color: AppColors.danger,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (vehicle.expiringSoonDocumentCount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.s8,
+                                  vertical: AppSpacing.s4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warningTint,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.input,
+                                  ),
+                                  border: Border.all(
+                                    color: AppColors.warningTintBorder,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.access_time_rounded,
+                                      size: 14,
+                                      color: AppColors.warning,
+                                    ),
+                                    const SizedBox(width: AppSpacing.s4),
+                                    Text(
+                                      '${vehicle.expiringSoonDocumentCount} expiring',
+                                      style: const TextStyle(
+                                        color: AppColors.warning,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (vehicle.expiredDocumentCount == 0 &&
+                                vehicle.expiringSoonDocumentCount == 0)
+                              Text(
+                                'None',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                          ],
                         ),
-                      ],
-                    );
-                  }).toList(),
-                ),
+                      ),
+
+                      // 7. Actions
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: ValueKey('view-vehicle-${vehicle.id}'),
+                              icon: const Icon(
+                                Icons.visibility_outlined,
+                                size: 18,
+                              ),
+                              onPressed: () =>
+                                  _showVehicleDetails(vehicle),
+                              tooltip: 'View details',
+                            ),
+                            if (isAdmin) ...[
+                              IconButton(
+                                key: ValueKey('edit-vehicle-${vehicle.id}'),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                onPressed: () => _openVehicleForm(vehicle),
+                                tooltip: 'Edit vehicle',
+                              ),
+                              IconButton(
+                                key: ValueKey('delete-vehicle-${vehicle.id}'),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: AppColors.danger,
+                                ),
+                                onPressed: () => _handleDelete(vehicle),
+                                tooltip: 'Delete vehicle',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList(),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildModernCardList(BuildContext context, List<Vehicle> vehicles, bool isAdmin) {
+  Widget _buildMobileCardList(VehicleProvider provider, bool isAdmin) {
     return Column(
-      children: vehicles.map((v) {
-        return VehicleCard(
-          vehicle: v,
-          onEdit: () => _openFormModal(context, v),
-          onDelete: isAdmin ? () => _handleDelete(context, v) : null,
-        );
-      }).toList(),
+      children: [
+        for (final vehicle in provider.vehicles) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.cardBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        vehicle.vehicleNumber,
+                        style: AppTextStyles.labelLarge.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    StatusBadge(status: vehicle.status),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  '${vehicle.brand} ${vehicle.model} • ${vehicle.vehicleType}',
+                  style: AppTextStyles.bodyMedium,
+                ),
+                Text(
+                  vehicle.company,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Flexible(
+                      child: vehicle.driver != null
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppAvatar(
+                                  name: vehicle.driver!.fullName,
+                                  imageUrl: vehicle.driver!.profilePictureUrl,
+                                  size: 24,
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Flexible(
+                                  child: Text(
+                                    vehicle.driver!.fullName,
+                                    style: AppTextStyles.bodySmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              'Unassigned driver',
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpacing.s4,
+                  runSpacing: AppSpacing.s4,
+                  children: [
+                    TextButton(
+                      onPressed: () => _showVehicleDetails(vehicle),
+                      child: const Text('View'),
+                    ),
+                    if (isAdmin) ...[
+                      TextButton(
+                        onPressed: () => _openVehicleForm(vehicle),
+                        child: const Text('Edit'),
+                      ),
+                      TextButton(
+                        onPressed: () => _handleDelete(vehicle),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.danger,
+                        ),
+                        child: const Text('Delete'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+      ],
     );
   }
 }
