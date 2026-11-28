@@ -1,0 +1,92 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/driver.dart';
+import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/screens/driver_profile_screen.dart';
+import 'package:frontend/services/driver_api_service.dart';
+import 'package:frontend/widgets/app_shell.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+class _FakeDriverApiService extends DriverApiService {
+  static const driver = Driver(
+    id: 7,
+    fullName: 'Happy Hogan',
+    phone: '+8801700000000',
+    dateOfBirth: '1990-01-01',
+    address: 'Dhaka',
+    licenseNumber: 'DL-12345',
+    licenseExpiryDate: '2028-01-01',
+    profilePictureUrl: 'https://example.com/profile.png',
+    verificationStatus: 'PENDING',
+  );
+
+  @override
+  Future<Driver> getMe() async => driver;
+}
+
+Widget _createTestWidget() {
+  final auth = AuthProvider();
+  final router = GoRouter(
+    initialLocation: '/driver/profile',
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) => AppShell(
+          currentLocation: state.uri.path,
+          child: child,
+        ),
+        routes: [
+          GoRoute(
+            path: '/driver/profile',
+            builder: (context, state) => DriverProfileScreen(
+              apiService: _FakeDriverApiService(),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  return ChangeNotifierProvider<AuthProvider>.value(
+    value: auth,
+    child: MaterialApp.router(routerConfig: router),
+  );
+}
+
+void main() {
+  testWidgets('driver profile uses the shell scrollbar and gutter scrolling',
+      (tester) async {
+    tester.view.physicalSize = const Size(1920, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_createTestWidget());
+    await tester.pumpAndSettle();
+
+    final scrollable = find.descendant(
+      of: find.byType(DriverProfileScreen),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(scrollable, findsOneWidget);
+
+    final controller = ShellScrollController.maybeOf(tester.element(scrollable));
+    expect(controller, isNotNull);
+    expect(controller!.hasClients, isTrue);
+    expect(controller.position.maxScrollExtent, greaterThan(0));
+
+    final scrollbar = find.byKey(const Key('app-shell-scrollbar'));
+    expect(scrollbar, findsOneWidget);
+    expect(tester.getRect(scrollbar).right, 1920.0);
+
+    await tester.sendEventToBinding(
+      const PointerScrollEvent(
+        position: Offset(300, 400),
+        scrollDelta: Offset(0, 240),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.offset, 240.0);
+  });
+}

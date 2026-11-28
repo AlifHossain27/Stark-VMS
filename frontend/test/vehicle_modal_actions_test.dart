@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/driver.dart';
+import 'package:frontend/models/driver_summary.dart';
 import 'package:frontend/models/page_response.dart';
 import 'package:frontend/models/user.dart';
 import 'package:frontend/models/vehicle.dart';
@@ -10,9 +11,10 @@ import 'package:frontend/screens/vehicle_list_screen.dart';
 import 'package:frontend/services/api_exception.dart';
 import 'package:frontend/services/driver_api_service.dart';
 import 'package:frontend/services/vehicle_api_service.dart';
-import 'package:frontend/widgets/app_shell.dart';
 import 'package:frontend/widgets/confirm_dialog.dart';
+import 'package:frontend/widgets/vehicle_details_dialog.dart';
 import 'package:frontend/widgets/vehicle_form_dialog.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
@@ -95,6 +97,31 @@ class _FakeVehicleApiService extends VehicleApiService {
   }
 }
 
+class _FlakyDriverApiService extends DriverApiService {
+  int calls = 0;
+
+  _FlakyDriverApiService()
+      : super(client: MockClient((_) async => http.Response('[]', 200)));
+
+  @override
+  Future<List<DriverOption>> getVerifiedDrivers() async {
+    calls++;
+    if (calls == 1) {
+      throw ApiException(
+        statusCode: 403,
+        message: 'Driver list forbidden',
+      );
+    }
+    return const [
+      DriverOption(
+        id: 3,
+        fullName: 'Rahim Uddin',
+        licenseExpiryStatus: 'VALID',
+      ),
+    ];
+  }
+}
+
 class _FakeDriverApiService extends DriverApiService {
   _FakeDriverApiService()
       : super(client: MockClient((_) async => http.Response('[]', 200)));
@@ -134,6 +161,21 @@ const _vehicle = Vehicle(
   status: 'ACTIVE',
 );
 
+final _vehicleWithDriver = _vehicle.copyWith(
+  driver: DriverSummary(
+    id: 3,
+    fullName: 'Rahim Uddin',
+    phone: '+8801700000003',
+    email: 'rahim@example.com',
+    licenseNumber: 'DL-12345',
+    licenseExpiryDate: DateTime(2027, 5, 20),
+    licenseExpiryStatus: 'VALID',
+    verificationStatus: 'VERIFIED',
+    dateOfBirth: DateTime(1990, 1, 2),
+    address: 'Dhaka, Bangladesh',
+  ),
+);
+
 AuthProvider _adminAuth() {
   final auth = AuthProvider();
   auth.setSessionForTest(
@@ -152,6 +194,7 @@ Widget _withProviders({
   required Widget child,
   required _FakeVehicleApiService service,
   AuthProvider? auth,
+  GoRouter? router,
 }) {
   return MultiProvider(
     providers: [
@@ -160,33 +203,13 @@ Widget _withProviders({
         create: (_) => VehicleProvider(apiService: service),
       ),
     ],
-    child: MaterialApp(home: child),
+    child: router == null
+        ? MaterialApp(home: child)
+        : MaterialApp.router(routerConfig: router),
   );
 }
 
-Future<void> _pumpList(WidgetTester tester, _FakeVehicleApiService service) async {
-  tester.view.physicalSize = const Size(1280, 900);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
-
-  await tester.pumpWidget(
-    _withProviders(
-      service: service,
-      child: const VehicleListScreen(),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-Future<void> _tapTableAction(WidgetTester tester, Key key) async {
-  final finder = find.byKey(key);
-  await tester.ensureVisible(finder);
-  await tester.pumpAndSettle();
-  await tester.tap(finder);
-  await tester.pumpAndSettle();
-}
-
-Future<void> _pumpFormDialog(
+Future<GoRouter> _pumpList(
   WidgetTester tester,
   _FakeVehicleApiService service,
 ) async {
@@ -194,10 +217,60 @@ Future<void> _pumpFormDialog(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
+  final router = GoRouter(
+    initialLocation: '/vehicles',
+    routes: [
+      GoRoute(
+        path: '/vehicles',
+        builder: (context, state) => const VehicleListScreen(),
+      ),
+      GoRoute(
+        path: '/vehicles/:id',
+        builder: (context, state) => Scaffold(
+          body: Text('Vehicle detail ${state.pathParameters['id']}'),
+        ),
+      ),
+    ],
+  );
+
   await tester.pumpWidget(
     _withProviders(
       service: service,
-      child: VehicleFormDialog(driverApiService: _FakeDriverApiService()),
+      child: const SizedBox.shrink(),
+      router: router,
+    ),
+  );
+  await tester.pumpAndSettle();
+  return router;
+}
+
+Future<void> _tapTableAction(WidgetTester tester, Key actionKey) async {
+  final menu = find.byKey(const Key('vehicle-actions-1'));
+  await tester.ensureVisible(menu);
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+
+  final finder = find.byKey(actionKey);
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpFormDialog(
+  WidgetTester tester,
+  _FakeVehicleApiService service, {
+  DriverApiService? driverApiService,
+}) async {
+  tester.view.physicalSize = const Size(1280, 900);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(
+    _withProviders(
+      service: service,
+      child: VehicleFormDialog(
+        driverApiService: driverApiService ?? _FakeDriverApiService(),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -396,6 +469,28 @@ void main() {
     expect(service.lastCreateData?['driverId'], 3);
   });
 
+  testWidgets('driver load failure is visible and can be retried',
+      (tester) async {
+    final service = _FakeVehicleApiService(const [_vehicle]);
+    final driverService = _FlakyDriverApiService();
+    await _pumpFormDialog(
+      tester,
+      service,
+      driverApiService: driverService,
+    );
+
+    expect(find.byKey(const Key('vehicle-driver-load-error')), findsOneWidget);
+
+    final retry = find.text('Retry');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    expect(driverService.calls, 2);
+    expect(find.byKey(const Key('vehicle-driver-load-error')), findsNothing);
+    expect(find.byKey(const Key('vehicle-driver-dropdown')), findsOneWidget);
+  });
+
   testWidgets('INACTIVE form status clears the selected driver',
       (tester) async {
     final service = _FakeVehicleApiService(const [_vehicle]);
@@ -422,6 +517,23 @@ void main() {
     expect(service.lastCreateData?['driverId'], isNull);
   });
 
+  testWidgets('table uses one actions menu like the drivers table', (tester) async {
+    final service = _FakeVehicleApiService(const [_vehicle]);
+    await _pumpList(tester, service);
+
+    final menu = find.byKey(const Key('vehicle-actions-1'));
+    expect(menu, findsOneWidget);
+    expect(find.byTooltip('Actions'), findsOneWidget);
+
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+
+    expect(find.text('View Details'), findsOneWidget);
+    expect(find.text('Edit Vehicle'), findsOneWidget);
+    expect(find.text('Delete Vehicle'), findsOneWidget);
+  });
+
   testWidgets('table edit action opens a prefilled form modal', (tester) async {
     final service = _FakeVehicleApiService(const [_vehicle]);
     await _pumpList(tester, service);
@@ -439,14 +551,93 @@ void main() {
     );
   });
 
-  testWidgets('table view action opens a details modal', (tester) async {
+  testWidgets('table view action opens the vehicle detail route', (tester) async {
     final service = _FakeVehicleApiService(const [_vehicle]);
-    await _pumpList(tester, service);
+    final router = await _pumpList(tester, service);
 
     await _tapTableAction(tester, const ValueKey('view-vehicle-1'));
 
+    expect(router.state.uri.toString(), '/vehicles/1');
+    expect(find.text('Vehicle detail 1'), findsOneWidget);
+    expect(find.byKey(const Key('vehicle-details-dialog')), findsNothing);
+  });
+
+  testWidgets('vehicle number opens the vehicle detail route', (tester) async {
+    final service = _FakeVehicleApiService(const [_vehicle]);
+    final router = await _pumpList(tester, service);
+
+    final number = find.text(_vehicle.vehicleNumber).first;
+    await tester.ensureVisible(number);
+    await tester.tap(number);
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.toString(), '/vehicles/1');
+    expect(find.text('Vehicle detail 1'), findsOneWidget);
+  });
+
+  testWidgets('details modal shows assigned driver credentials', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: VehicleDetailsDialog(vehicle: _vehicleWithDriver)),
+    );
+    await tester.pumpAndSettle();
+
     expect(find.byKey(const Key('vehicle-details-dialog')), findsOneWidget);
-    expect(find.text(_vehicle.vehicleNumber), findsWidgets);
+    expect(find.text('Rahim Uddin'), findsWidgets);
+    expect(find.text('+8801700000003'), findsWidgets);
+    expect(find.text('20 May 2027'), findsOneWidget);
+    expect(find.text('DL-12345'), findsOneWidget);
+    expect(find.text('VALID'), findsWidgets);
+    expect(find.text('VERIFIED'), findsWidgets);
+    expect(find.text('2 Jan 1990'), findsOneWidget);
+    expect(find.text('Dhaka, Bangladesh'), findsOneWidget);
+  });
+
+  testWidgets('details modal hides private driver fields when the API omits them', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final restrictedVehicle = _vehicle.copyWith(
+      driver: DriverSummary(
+        id: 3,
+        fullName: 'Rahim Uddin',
+        phone: '+8801700000003',
+        licenseExpiryDate: DateTime(2027, 5, 20),
+        licenseExpiryStatus: 'EXPIRING_SOON',
+        verificationStatus: 'PENDING',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: VehicleDetailsDialog(vehicle: restrictedVehicle)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('20 May 2027'), findsOneWidget);
+    expect(find.text('EXPIRING SOON'), findsWidgets);
+    expect(find.text('PENDING'), findsWidgets);
+    expect(find.text('License Number'), findsNothing);
+    expect(find.text('Date of Birth'), findsNothing);
+    expect(find.text('Address'), findsNothing);
+    expect(find.text('DL-12345'), findsNothing);
+  });
+
+  testWidgets('details modal is responsive at 390px', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: VehicleDetailsDialog(vehicle: _vehicleWithDriver)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('vehicle-details-dialog')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('table delete action confirms and deletes', (tester) async {
@@ -467,34 +658,6 @@ void main() {
     expect(service.deleteCalls, 1);
     expect(find.byKey(const Key('app-toast')), findsOneWidget);
     expect(find.text('Vehicle deleted'), findsOneWidget);
-  });
-
-  testWidgets('shell register button opens the same form modal', (tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    final service = _FakeVehicleApiService(const [_vehicle]);
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: _adminAuth(),
-        child: ChangeNotifierProvider(
-          create: (_) => VehicleProvider(apiService: service),
-          child: MaterialApp(
-            home: AppShell(
-              currentLocation: '/drivers/new',
-              child: const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const Key('app-shell-register-vehicle-button')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('vehicle-form-dialog')), findsOneWidget);
   });
 
   testWidgets('form modal is responsive at 390px', (tester) async {

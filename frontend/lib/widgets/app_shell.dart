@@ -11,20 +11,11 @@ import '../theme/app_text_styles.dart';
 import '../theme/motion.dart';
 import 'app_avatar.dart';
 import 'badges.dart';
-import 'vehicle_form_dialog.dart';
 
 class AppShell extends StatelessWidget {
   /// Content is visually centred at this width. Anything outside it is a
   /// gutter; wheel events there are forwarded to the page's primary scroller.
   static const double maxContentWidth = 1280;
-
-  /// List pages where the global vehicle shortcut is not shown in the header.
-  static const Set<String> _locationsWithoutRegisterAction = {
-    '/dashboard',
-    '/vehicles',
-    '/drivers',
-    '/alerts',
-  };
 
   final Widget child;
   final String currentLocation;
@@ -34,10 +25,6 @@ class AppShell extends StatelessWidget {
     required this.child,
     required this.currentLocation,
   });
-
-  bool _shouldShowRegisterVehicleAction(AuthProvider auth) =>
-      auth.isAdmin &&
-      !_locationsWithoutRegisterAction.contains(currentLocation);
 
   String _getPageTitle() {
     if (currentLocation.startsWith('/dashboard')) return 'Fleet Dashboard';
@@ -139,24 +126,6 @@ class AppShell extends StatelessWidget {
       appBar: AppBar(
         title: Text(pageTitle),
         actions: [
-          if (_shouldShowRegisterVehicleAction(auth))
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.s8),
-              child: OutlinedButton.icon(
-                key: const Key('app-shell-register-vehicle-button'),
-                onPressed: () => VehicleFormDialog.show(context),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Register'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.white,
-                  side: const BorderSide(color: AppColors.onDarkRaisedBorder),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s12,
-                    vertical: AppSpacing.s8,
-                  ),
-                ),
-              ),
-            ),
           _buildUserMenu(context, auth, isCompact: true),
           const SizedBox(width: AppSpacing.s8),
         ],
@@ -313,15 +282,6 @@ class AppShell extends StatelessWidget {
               ],
             ),
           ),
-          if (_shouldShowRegisterVehicleAction(auth)) ...[
-            FilledButton.icon(
-              key: const Key('app-shell-register-vehicle-button'),
-              onPressed: () => VehicleFormDialog.show(context),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Register vehicle'),
-            ),
-            const SizedBox(width: AppSpacing.s16),
-          ],
           _buildUserMenu(context, auth, isCompact: false),
         ],
       ),

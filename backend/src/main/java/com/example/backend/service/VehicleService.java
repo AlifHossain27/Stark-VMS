@@ -58,6 +58,11 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public List<VehicleResponse> getAllVehicles() {
+        return getAllVehicles(false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<VehicleResponse> getAllVehicles(boolean includePrivateDriverDetails) {
         LocalDate today = expiryStatusCalculator != null && expiryStatusCalculator.getToday() != null
                 ? expiryStatusCalculator.getToday()
                 : LocalDate.now();
@@ -71,7 +76,9 @@ public class VehicleService {
         return vehicles.stream()
                 .map(v -> {
                     long[] counts = countMap.getOrDefault(v.getId(), new long[]{0L, 0L});
-                    return VehicleResponse.fromEntity(v, counts[0], counts[1]);
+                    return VehicleResponse.fromEntity(
+                            v, counts[0], counts[1], expiryStatusCalculator, includePrivateDriverDetails
+                    );
                 })
                 .toList();
     }
@@ -85,6 +92,20 @@ public class VehicleService {
             Boolean driverAssigned,
             LicenseExpiryStatus documentAlert,
             Pageable pageable
+    ) {
+        return getVehicles(q, status, vehicleType, company, driverAssigned, documentAlert, pageable, false);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<VehicleResponse> getVehicles(
+            String q,
+            VehicleStatus status,
+            VehicleType vehicleType,
+            String company,
+            Boolean driverAssigned,
+            LicenseExpiryStatus documentAlert,
+            Pageable pageable,
+            boolean includePrivateDriverDetails
     ) {
         LocalDate today = expiryStatusCalculator != null && expiryStatusCalculator.getToday() != null
                 ? expiryStatusCalculator.getToday()
@@ -104,7 +125,9 @@ public class VehicleService {
         List<VehicleResponse> content = page.getContent().stream()
                 .map(v -> {
                     long[] counts = countMap.getOrDefault(v.getId(), new long[]{0L, 0L});
-                    return VehicleResponse.fromEntity(v, counts[0], counts[1]);
+                    return VehicleResponse.fromEntity(
+                            v, counts[0], counts[1], expiryStatusCalculator, includePrivateDriverDetails
+                    );
                 })
                 .toList();
 
@@ -121,10 +144,17 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public VehicleResponse getVehicleById(Long id) {
+        return getVehicleById(id, false);
+    }
+
+    @Transactional(readOnly = true)
+    public VehicleResponse getVehicleById(Long id, boolean includePrivateDriverDetails) {
         Vehicle vehicle = vehicleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id " + id));
         long[] counts = getAlertCountsForVehicle(id);
-        return VehicleResponse.fromEntity(vehicle, counts[0], counts[1]);
+        return VehicleResponse.fromEntity(
+                vehicle, counts[0], counts[1], expiryStatusCalculator, includePrivateDriverDetails
+        );
     }
 
     @Transactional
@@ -168,7 +198,7 @@ public class VehicleService {
         );
 
         Vehicle saved = vehicleRepository.save(vehicle);
-        return VehicleResponse.fromEntity(saved, 0L, 0L);
+        return VehicleResponse.fromEntity(saved, 0L, 0L, expiryStatusCalculator, true);
     }
 
     @Transactional
@@ -214,7 +244,7 @@ public class VehicleService {
 
         Vehicle updated = vehicleRepository.save(vehicle);
         long[] counts = getAlertCountsForVehicle(id);
-        return VehicleResponse.fromEntity(updated, counts[0], counts[1]);
+        return VehicleResponse.fromEntity(updated, counts[0], counts[1], expiryStatusCalculator, true);
     }
 
     @Transactional
@@ -224,13 +254,13 @@ public class VehicleService {
 
         if (vehicle.getStatus() == newStatus) {
             long[] counts = getAlertCountsForVehicle(id);
-            return VehicleResponse.fromEntity(vehicle, counts[0], counts[1]);
+            return VehicleResponse.fromEntity(vehicle, counts[0], counts[1], expiryStatusCalculator, true);
         }
 
         applyStatus(vehicle, newStatus);
         Vehicle updated = vehicleRepository.save(vehicle);
         long[] counts = getAlertCountsForVehicle(id);
-        return VehicleResponse.fromEntity(updated, counts[0], counts[1]);
+        return VehicleResponse.fromEntity(updated, counts[0], counts[1], expiryStatusCalculator, true);
     }
 
     @Transactional

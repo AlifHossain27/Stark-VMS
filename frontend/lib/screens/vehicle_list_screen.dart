@@ -18,7 +18,6 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pager.dart';
 import '../widgets/skeletons.dart';
-import '../widgets/vehicle_details_dialog.dart';
 import '../widgets/vehicle_form_dialog.dart';
 
 class VehicleListScreen extends StatefulWidget {
@@ -117,8 +116,8 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     await VehicleFormDialog.show(context, vehicle);
   }
 
-  Future<void> _showVehicleDetails(Vehicle vehicle) async {
-    await VehicleDetailsDialog.show(context, vehicle);
+  void _openVehicleDetail(Vehicle vehicle) {
+    context.go('/vehicles/${vehicle.id}');
   }
 
   Future<void> _handleQuickStatusChange(
@@ -746,7 +745,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                       // 1. Vehicle Number + Status Badge
                       DataCell(
                         InkWell(
-                          onTap: () => _showVehicleDetails(vehicle),
+                          onTap: () => _openVehicleDetail(vehicle),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -964,38 +963,68 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
 
                       // 7. Actions
                       DataCell(
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
+                        PopupMenuButton<String>(
+                          key: ValueKey('vehicle-actions-${vehicle.id}'),
+                          tooltip: 'Actions',
+                          onSelected: (action) {
+                            if (action == 'view') {
+                              _openVehicleDetail(vehicle);
+                            } else if (action == 'edit') {
+                              _openVehicleForm(vehicle);
+                            } else if (action == 'delete') {
+                              _handleDelete(vehicle);
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            PopupMenuItem<String>(
                               key: ValueKey('view-vehicle-${vehicle.id}'),
-                              icon: const Icon(
-                                Icons.visibility_outlined,
-                                size: 18,
+                              value: 'view',
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.visibility_outlined, size: 18),
+                                  SizedBox(width: AppSpacing.s8),
+                                  Text('View Details'),
+                                ],
                               ),
-                              onPressed: () =>
-                                  _showVehicleDetails(vehicle),
-                              tooltip: 'View details',
                             ),
                             if (isAdmin) ...[
-                              IconButton(
+                              PopupMenuItem<String>(
                                 key: ValueKey('edit-vehicle-${vehicle.id}'),
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                onPressed: () => _openVehicleForm(vehicle),
-                                tooltip: 'Edit vehicle',
-                              ),
-                              IconButton(
-                                key: ValueKey('delete-vehicle-${vehicle.id}'),
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                  color: AppColors.danger,
+                                value: 'edit',
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.edit_outlined, size: 18),
+                                    SizedBox(width: AppSpacing.s8),
+                                    Text('Edit Vehicle'),
+                                  ],
                                 ),
-                                onPressed: () => _handleDelete(vehicle),
-                                tooltip: 'Delete vehicle',
+                              ),
+                              const PopupMenuDivider(),
+                              PopupMenuItem<String>(
+                                key: ValueKey('delete-vehicle-${vehicle.id}'),
+                                value: 'delete',
+                                child: const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 18,
+                                      color: AppColors.danger,
+                                    ),
+                                    SizedBox(width: AppSpacing.s8),
+                                    Text(
+                                      'Delete Vehicle',
+                                      style:
+                                          TextStyle(color: AppColors.danger),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ],
+                          child: const Padding(
+                            padding: EdgeInsets.all(AppSpacing.s8),
+                            child: Icon(Icons.more_vert_rounded, size: 18),
+                          ),
                         ),
                       ),
                     ],
@@ -1093,7 +1122,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                   runSpacing: AppSpacing.s4,
                   children: [
                     TextButton(
-                      onPressed: () => _showVehicleDetails(vehicle),
+                      onPressed: () => _openVehicleDetail(vehicle),
                       child: const Text('View'),
                     ),
                     if (isAdmin) ...[

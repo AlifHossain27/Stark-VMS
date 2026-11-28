@@ -11,6 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_avatar.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/empty_state.dart';
@@ -67,18 +68,16 @@ class _DriversListScreenState extends State<DriversListScreen> {
     if (confirmed && mounted) {
       final success = await _provider.deleteDriver(driver.id);
       if (success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Driver "${driver.fullName}" deleted successfully.'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          'Driver "${driver.fullName}" deleted successfully.',
+          title: 'Driver deleted',
         );
       } else if (_provider.actionError != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_provider.actionError!),
-            backgroundColor: AppColors.danger,
-          ),
+        AppToast.error(
+          context,
+          _provider.actionError!,
+          title: 'Action failed',
         );
       }
     }

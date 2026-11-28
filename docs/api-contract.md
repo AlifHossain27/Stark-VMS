@@ -164,7 +164,7 @@ Rules per `purpose`:
   "expiresAt": "2026-11-17T08:30:00Z"
 }
 ```
-How the client uploads: if `fields` is not null, send `multipart/form-data` with a POST to `uploadUrl` containing every entry of `fields` first and the file as the last part named `file`. Otherwise send the raw bytes with the given `method` and `headers`. (The backend maps whatever UploadThing returns into this shape.)
+How the client uploads: send `multipart/form-data` to `uploadUrl` using the returned `method` (currently `PUT`), with any `fields` entries first and the file as the last part named `file`. Include the returned `headers`. Do not send the bearer token to this external URL. This matches UploadThing v7's documented browser upload (`PUT` with `FormData` containing `file`); the backend maps UploadThing's response into this shape.
 - `uploadId` is single-use, tied to the user and purpose, and valid for 15 minutes.
 - **400** invalid purpose, size or type, **401**, **403** role not allowed for this purpose
 - **429** `UPLOAD_LIMIT` (more than 20 presign requests per user per hour)
@@ -186,7 +186,7 @@ Any endpoint that accepts an `uploadId` returns **400** `UPLOAD_INVALID` if it i
 | `vehicleType` | `vehicle_type` | string (enum) | required: `CAR`, `VAN`, `TRUCK`, `BUS`, `MOTORCYCLE`, `OTHER` |
 | `status` | `status` | string (enum) | `ACTIVE`, `INACTIVE`, `MAINTENANCE`; defaults to `ACTIVE` on create |
 | `driverId` | `driver_id` | number or null | **request only**; id of a VERIFIED driver, or `null` for none |
-| `driver` | | object or null | **response only**: `{ "id", "fullName", "phone", "profilePictureUrl" }` |
+| `driver` | | object or null | **response only**: see [Vehicle driver summary](#vehicle-driver-summary) |
 | `expiredDocumentCount` | | number | response only, computed |
 | `expiringSoonDocumentCount` | | number | response only, computed |
 | `createdAt` / `updatedAt` | | string | read-only |
@@ -208,7 +208,16 @@ Sortable: `vehicleNumber`, `brand`, `model`, `company`, `vehicleType`, `status`,
       "company": "Stark Logistics",
       "vehicleType": "VAN",
       "status": "ACTIVE",
-      "driver": { "id": 3, "fullName": "Rahim Uddin", "phone": "+8801700000000", "profilePictureUrl": "https://..." },
+      "driver": {
+        "id": 3,
+        "fullName": "Rahim Uddin",
+        "phone": "+8801700000000",
+        "email": "rahim@example.com",
+        "profilePictureUrl": "https://...",
+        "licenseExpiryDate": "2027-05-20",
+        "licenseExpiryStatus": "VALID",
+        "verificationStatus": "VERIFIED"
+      },
       "expiredDocumentCount": 0,
       "expiringSoonDocumentCount": 1,
       "createdAt": "2026-11-09T12:00:00Z",
@@ -220,8 +229,25 @@ Sortable: `vehicleNumber`, `brand`, `model`, `company`, `vehicleType`, `status`,
 ```
 - **400**, **401**, **403** (DRIVER)
 
+### Vehicle driver summary
+
+When a vehicle has an assigned driver, the `driver` object in every vehicle response contains:
+
+| JSON field | Type | Rules |
+|---|---|---|
+| `id` | number | read-only |
+| `fullName` | string | required |
+| `phone` | string or null | |
+| `email` | string or null | |
+| `profilePictureUrl` | string or null | read-only |
+| `licenseExpiryDate` | date or null | read-only, copied from the driver profile |
+| `licenseExpiryStatus` | string | read-only: `VALID`, `EXPIRING_SOON`, `EXPIRED`, `NO_EXPIRY` |
+| `verificationStatus` | string | read-only: `INCOMPLETE`, `PENDING`, `VERIFIED`, `REJECTED` |
+
+`licenseNumber`, `dateOfBirth` and `address` are included only for an ADMIN or for the DRIVER assigned to that vehicle. For other callers they are omitted. The vehicle details UI must not recompute `licenseExpiryStatus`; it uses the value from the API.
+
 ### GET /api/vehicles/{id} — ADMIN, USER, DRIVER (assigned only)
-- **200** vehicle object, **401**, **403**, **404**
+- **200** vehicle object (with the same driver summary as above), **401**, **403**, **404**
 
 ### POST /api/vehicles — ADMIN
 ```json

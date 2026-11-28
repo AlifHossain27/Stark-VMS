@@ -12,6 +12,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_avatar.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/info_tile.dart';
@@ -118,8 +120,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     if (_isUploadingPicture) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please wait for photo upload to finish.')),
+      AppToast.info(
+        context,
+        'Please wait for photo upload to finish.',
+        title: 'Upload in progress',
       );
       return;
     }
@@ -127,11 +131,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     final hasExistingPic =
         driver.profilePictureUrl != null && driver.profilePictureUrl!.isNotEmpty;
     if (!hasExistingPic && _newProfilePictureUploadId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A profile picture is required to submit your profile.'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppToast.error(
+        context,
+        'A profile picture is required to submit your profile.',
+        title: 'Profile picture required',
       );
       return;
     }
@@ -151,11 +154,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
 
     final success = await _provider.updateProfile(body);
     if (success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile submitted successfully!'),
-          backgroundColor: AppColors.success,
-        ),
+      AppToast.success(
+        context,
+        'Profile submitted successfully!',
+        title: 'Profile submitted',
       );
     }
   }
@@ -214,6 +216,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           final isVerified = driver.isVerified;
 
           return SingleChildScrollView(
+            controller: ShellScrollController.maybeOf(context),
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.s24,
               vertical: AppSpacing.s24,

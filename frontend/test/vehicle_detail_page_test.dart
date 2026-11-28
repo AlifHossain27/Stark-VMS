@@ -1,0 +1,326 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/models/driver_summary.dart';
+import 'package:frontend/models/maintenance_record.dart';
+import 'package:frontend/models/page_response.dart';
+import 'package:frontend/models/user.dart';
+import 'package:frontend/models/vehicle.dart';
+import 'package:frontend/models/vehicle_document.dart';
+import 'package:frontend/providers/auth_provider.dart';
+import 'package:frontend/providers/vehicle_detail_provider.dart';
+import 'package:frontend/services/document_api_service.dart';
+import 'package:frontend/services/maintenance_api_service.dart';
+import 'package:frontend/services/vehicle_api_service.dart';
+import 'package:frontend/theme/app_theme.dart';
+import 'package:frontend/widgets/app_avatar.dart';
+import 'package:frontend/widgets/app_shell.dart';
+import 'package:frontend/widgets/vehicle_detail_view.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeVehicleApiService extends VehicleApiService {
+  _FakeVehicleApiService(this.vehicle);
+
+  final Vehicle vehicle;
+
+  @override
+  Future<Vehicle> getById(int id) async => vehicle;
+}
+
+class _FakeDocumentApiService extends DocumentApiService {
+  _FakeDocumentApiService(this.documents);
+
+  final List<VehicleDocument> documents;
+
+  @override
+  Future<List<VehicleDocument>> getDocuments(int vehicleId) async => documents;
+}
+
+class _FakeMaintenanceApiService extends MaintenanceApiService {
+  _FakeMaintenanceApiService(this.records, this.summary);
+
+  final List<MaintenanceRecord> records;
+  final MaintenanceSummary summary;
+
+  @override
+  Future<PageResponse<MaintenanceRecord>> getMaintenanceRecords(
+    int vehicleId, {
+    String? maintenanceType,
+    String? from,
+    String? to,
+    int page = 0,
+    int size = 10,
+    String sort = 'serviceDate,desc',
+  }) async {
+    return PageResponse<MaintenanceRecord>(
+      content: records,
+      page: page,
+      size: size,
+      totalElements: records.length,
+      totalPages: 1,
+      first: true,
+      last: true,
+    );
+  }
+
+  @override
+  Future<MaintenanceSummary> getSummary(int vehicleId) async => summary;
+}
+
+Vehicle _richVehicle() {
+  return Vehicle(
+    id: 12,
+    vehicleNumber: 'DHAKA-GA-11-2233',
+    brand: 'Toyota',
+    model: 'Hiace',
+    company: 'Stark Logistics',
+    vehicleType: 'VAN',
+    status: 'ACTIVE',
+    driver: DriverSummary(
+      id: 7,
+      fullName: 'Rahim Uddin',
+      phone: '+8801700000000',
+      email: 'rahim@example.com',
+      licenseExpiryDate: DateTime(2027, 5, 20),
+      licenseExpiryStatus: 'VALID',
+      verificationStatus: 'VERIFIED',
+      licenseNumber: 'DL-12345',
+      dateOfBirth: DateTime(1990, 1, 1),
+      address: 'Dhaka, Bangladesh',
+    ),
+    expiredDocumentCount: 1,
+    expiringSoonDocumentCount: 2,
+    createdAt: DateTime.utc(2026, 11, 1, 10, 30),
+    updatedAt: DateTime.utc(2026, 11, 20, 9, 15),
+  );
+}
+
+Vehicle _redactedVehicle() {
+  return Vehicle(
+    id: 12,
+    vehicleNumber: 'DHAKA-GA-11-2233',
+    brand: 'Toyota',
+    model: 'Hiace',
+    company: 'Stark Logistics',
+    vehicleType: 'VAN',
+    status: 'ACTIVE',
+    driver: const DriverSummary(
+      id: 7,
+      fullName: 'Rahim Uddin',
+      phone: '+8801700000000',
+    ),
+  );
+}
+
+VehicleDetailProvider _provider({
+  required Vehicle vehicle,
+  List<VehicleDocument> documents = const [],
+  List<MaintenanceRecord> records = const [],
+  MaintenanceSummary summary = const MaintenanceSummary(
+    recordCount: 0,
+    totalCost: 0,
+  ),
+}) {
+  return VehicleDetailProvider(
+    vehicleService: _FakeVehicleApiService(vehicle),
+    documentService: _FakeDocumentApiService(documents),
+    maintenanceService: _FakeMaintenanceApiService(records, summary),
+  );
+}
+
+Widget _createApp({
+  required VehicleDetailProvider provider,
+  required String role,
+}) {
+  final auth = AuthProvider();
+  auth.setSessionForTest(
+    token: 'test-token',
+    user: User(
+      id: 1,
+      fullName: 'Tony Stark',
+      email: 'tony@stark.com',
+      role: role,
+    ),
+  );
+
+  final router = GoRouter(
+    initialLocation: '/vehicles/12',
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) => AppShell(
+          currentLocation: '/vehicles/12',
+          child: child,
+        ),
+        routes: [
+          GoRoute(
+            path: '/vehicles/:id',
+            builder: (context, state) => ChangeNotifierProvider<
+                VehicleDetailProvider>.value(
+              value: provider,
+              child: const VehicleDetailView(vehicleId: 12),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  return ChangeNotifierProvider<AuthProvider>.value(
+    value: auth,
+    child: MaterialApp.router(
+      theme: AppTheme.lightTheme,
+      routerConfig: router,
+    ),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('vehicle detail page shows the full record', (tester) async {
+    final provider = _provider(
+      vehicle: _richVehicle(),
+      documents: const [
+        VehicleDocument(
+          id: 11,
+          vehicleId: 12,
+          vehicleNumber: 'DHAKA-GA-11-2233',
+          documentType: 'INSURANCE',
+          documentNumber: 'INS-2026-0001',
+          issueDate: '2026-01-01',
+          expiryDate: '2026-12-31',
+          expiryStatus: 'EXPIRED',
+          notes: 'Renewal pending',
+          fileName: 'insurance.pdf',
+          fileSize: 204800,
+          contentType: 'application/pdf',
+          fileUrl: 'https://example.com/insurance.pdf',
+          uploadedByName: 'Tony Stark',
+        ),
+      ],
+      records: const [
+        MaintenanceRecord(
+          id: 21,
+          vehicleId: 12,
+          vehicleNumber: 'DHAKA-GA-11-2233',
+          serviceDate: '2026-10-01',
+          maintenanceType: 'ROUTINE_SERVICE',
+          cost: 15000,
+          workshop: 'Stark Motors',
+          notes: 'Routine check',
+        ),
+      ],
+      summary: const MaintenanceSummary(
+        recordCount: 1,
+        totalCost: 15000,
+        lastServiceDate: '2026-10-01',
+      ),
+    );
+
+    await tester.pumpWidget(
+      _createApp(provider: provider, role: 'ADMIN'),
+    );
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(const Key('vehicle-detail-header'));
+    expect(header, findsOneWidget);
+    expect(
+      find.descendant(of: header, matching: find.text('Rahim Uddin')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: header,
+        matching: find.text('+8801700000000'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: header, matching: find.byType(AppAvatar)),
+      findsNothing,
+    );
+    expect(find.text('DHAKA-GA-11-2233'), findsWidgets);
+    expect(find.text('Stark Logistics'), findsWidgets);
+    expect(find.text('VEHICLE ID'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('1 expired document(s)'), findsOneWidget);
+    expect(find.text('Rahim Uddin'), findsWidgets);
+    expect(find.text('rahim@example.com'), findsOneWidget);
+    expect(find.text('DL-12345'), findsOneWidget);
+    expect(find.text('Dhaka, Bangladesh'), findsOneWidget);
+    expect(find.text('VALID'), findsWidgets);
+    expect(find.text('VERIFIED'), findsWidgets);
+    expect(find.text('CREATED'), findsOneWidget);
+    expect(find.text('LAST UPDATED'), findsOneWidget);
+
+    await tester.tap(find.text('Documents'));
+    await tester.pumpAndSettle();
+    expect(find.text('INS-2026-0001'), findsOneWidget);
+    expect(find.text('Issued: 2026-01-01'), findsOneWidget);
+    expect(find.text('Notes: Renewal pending'), findsOneWidget);
+    expect(find.text('Uploaded by Tony Stark'), findsOneWidget);
+
+    await tester.tap(find.text('Maintenance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stark Motors'), findsOneWidget);
+    expect(find.textContaining('15000.00'), findsWidgets);
+  });
+
+  testWidgets('redacted driver fields stay hidden for USER', (tester) async {
+    final provider = _provider(vehicle: _redactedVehicle());
+
+    await tester.pumpWidget(
+      _createApp(provider: provider, role: 'USER'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rahim Uddin'), findsWidgets);
+    expect(find.text('rahim@example.com'), findsNothing);
+    expect(find.text('DL-12345'), findsNothing);
+    expect(find.text('Dhaka, Bangladesh'), findsNothing);
+    expect(find.text('VERIFIED'), findsNothing);
+    expect(find.byKey(const Key('app-shell-register-vehicle-button')),
+        findsNothing);
+    expect(find.byKey(const Key('vehicle-detail-edit-button')), findsNothing);
+  });
+
+  testWidgets('vehicle detail uses the shell scrollbar', (tester) async {
+    tester.view.physicalSize = const Size(1920, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final provider = _provider(vehicle: _richVehicle());
+    await tester.pumpWidget(
+      _createApp(provider: provider, role: 'ADMIN'),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollable = find.byKey(const Key('vehicle-detail-scroll-view'));
+    expect(scrollable, findsOneWidget);
+
+    final controller = ShellScrollController.maybeOf(tester.element(scrollable));
+    expect(controller, isNotNull);
+    expect(controller!.hasClients, isTrue);
+    expect(controller.position.maxScrollExtent, greaterThan(0));
+
+    final scrollbar = find.byKey(const Key('app-shell-scrollbar'));
+    expect(scrollbar, findsOneWidget);
+    expect(tester.getRect(scrollbar).right, 1920.0);
+
+    await tester.sendEventToBinding(
+      const PointerScrollEvent(
+        position: Offset(300, 400),
+        scrollDelta: Offset(0, 240),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.offset, 240.0);
+  });
+}

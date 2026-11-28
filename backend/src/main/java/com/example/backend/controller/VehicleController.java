@@ -8,6 +8,7 @@ import com.example.backend.entity.LicenseExpiryStatus;
 import com.example.backend.entity.VehicleStatus;
 import com.example.backend.entity.VehicleType;
 import com.example.backend.exception.BadRequestException;
+import com.example.backend.security.VehicleSecurityService;
 import com.example.backend.service.VehicleService;
 import com.example.backend.util.PaginationUtils;
 import jakarta.validation.Valid;
@@ -15,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -34,9 +36,11 @@ public class VehicleController {
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt");
 
     private final VehicleService vehicleService;
+    private final VehicleSecurityService vehicleSecurityService;
 
-    public VehicleController(VehicleService vehicleService) {
+    public VehicleController(VehicleService vehicleService, VehicleSecurityService vehicleSecurityService) {
         this.vehicleService = vehicleService;
+        this.vehicleSecurityService = vehicleSecurityService;
     }
 
     @GetMapping
@@ -50,7 +54,8 @@ public class VehicleController {
             @RequestParam(required = false) String documentAlert,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) String sort
+            @RequestParam(required = false) String sort,
+            Authentication authentication
     ) {
         LicenseExpiryStatus expiryAlert = null;
         if (documentAlert != null && !documentAlert.isBlank()) {
@@ -76,16 +81,24 @@ public class VehicleController {
                 page, size, sort, ALLOWED_SORT_FIELDS, DEFAULT_SORT, CASE_INSENSITIVE_SORT_FIELDS, "id"
         );
 
+        boolean includePrivateDriverDetails =
+                vehicleSecurityService.canViewPrivateDriverDetails(authentication, null);
         PagedResponse<VehicleResponse> response = vehicleService.getVehicles(
-                q, status, vehicleType, company, driverAssigned, expiryAlert, pageable
+                q, status, vehicleType, company, driverAssigned, expiryAlert, pageable,
+                includePrivateDriverDetails
         );
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("@vehicleSecurityService.canAccessVehicle(authentication, #id)")
-    public ResponseEntity<VehicleResponse> getVehicleById(@PathVariable Long id) {
-        VehicleResponse vehicle = vehicleService.getVehicleById(id);
+    public ResponseEntity<VehicleResponse> getVehicleById(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        boolean includePrivateDriverDetails =
+                vehicleSecurityService.canViewPrivateDriverDetails(authentication, id);
+        VehicleResponse vehicle = vehicleService.getVehicleById(id, includePrivateDriverDetails);
         return ResponseEntity.ok(vehicle);
     }
 

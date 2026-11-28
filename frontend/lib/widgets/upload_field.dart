@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/presign_response.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_exception.dart';
 import '../services/upload_service.dart';
 import '../theme/app_colors.dart';
@@ -45,6 +47,36 @@ class UploadField extends StatefulWidget {
     this.uploadService,
   });
 
+  /// Resolves the service used for presigning. The app provides one shared,
+  /// auth-aware instance; the fallbacks keep standalone/test usage working.
+  @visibleForTesting
+  static UploadService resolveUploadService(
+    BuildContext context,
+    UploadService? injected,
+  ) {
+    T? maybeRead<T>() {
+      try {
+        return Provider.of<T>(context, listen: false);
+      } on ProviderNotFoundException {
+        return null;
+      }
+    }
+
+    final provided = injected ?? maybeRead<UploadService>();
+    if (provided != null) return provided;
+
+    final auth = maybeRead<AuthProvider>();
+    if (auth != null) {
+      return UploadService(
+        tokenGetter: () => auth.token,
+        onUnauthorized: () => auth.handleSessionExpired(),
+        onSlowStateChanged: (slow) => auth.setServerWakingUp(slow),
+      );
+    }
+
+    return UploadService();
+  }
+
   @override
   State<UploadField> createState() => _UploadFieldState();
 }
@@ -64,7 +96,8 @@ class _UploadFieldState extends State<UploadField> {
   @override
   void initState() {
     super.initState();
-    _uploadService = widget.uploadService ?? UploadService();
+    _uploadService =
+        UploadField.resolveUploadService(context, widget.uploadService);
     _currentFileUrl = widget.initialFileUrl;
     _currentFileName = widget.initialFileName;
   }

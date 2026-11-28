@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
+import '../app_toast.dart';
 import 'footer_link_data.dart';
 
 class FooterLink extends StatefulWidget {
@@ -30,15 +31,10 @@ class _FooterLinkState extends State<FooterLink> {
     }
 
     if (widget.item.externalUrl != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('External Link: ${widget.item.externalUrl}'),
-          action: SnackBarAction(
-            label: 'Dismiss',
-            onPressed: () {},
-          ),
-          duration: const Duration(seconds: 3),
-        ),
+      AppToast.info(
+        context,
+        widget.item.externalUrl!,
+        title: 'External link',
       );
     }
   }

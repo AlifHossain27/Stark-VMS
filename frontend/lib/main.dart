@@ -12,6 +12,7 @@ import 'router/app_router.dart';
 import 'services/alert_api_service.dart';
 import 'services/dashboard_api_service.dart';
 import 'services/driver_api_service.dart';
+import 'services/upload_service.dart';
 import 'services/vehicle_api_service.dart';
 import 'theme/app_theme.dart';
 
@@ -45,6 +46,7 @@ class _StarkVmsAppState extends State<StarkVmsApp> {
   late final DriverAdminProvider _driverAdminProvider;
   late final AlertsProvider _alertsProvider;
   late final DashboardProvider _dashboardProvider;
+  late final UploadService _uploadService;
 
   @override
   void initState() {
@@ -82,6 +84,12 @@ class _StarkVmsAppState extends State<StarkVmsApp> {
         onUnauthorized: onUnauthorized,
       ),
     );
+
+    _uploadService = UploadService(
+      tokenGetter: tokenGetter,
+      onUnauthorized: onUnauthorized,
+      onSlowStateChanged: (slow) => widget.authProvider.setServerWakingUp(slow),
+    );
   }
 
   @override
@@ -93,6 +101,7 @@ class _StarkVmsAppState extends State<StarkVmsApp> {
         ChangeNotifierProvider.value(value: _driverAdminProvider),
         ChangeNotifierProvider.value(value: _alertsProvider),
         ChangeNotifierProvider.value(value: _dashboardProvider),
+        Provider<UploadService>.value(value: _uploadService),
       ],
       child: MaterialApp.router(
         title: 'Stark Group VMS',

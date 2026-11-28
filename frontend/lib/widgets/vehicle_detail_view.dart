@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_config.dart';
+import '../models/driver_summary.dart';
 import '../models/maintenance_record.dart';
 import '../models/presign_response.dart';
+import '../models/vehicle.dart';
 import '../models/vehicle_document.dart';
 import '../providers/auth_provider.dart';
 import '../providers/vehicle_detail_provider.dart';
@@ -15,6 +17,8 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/motion.dart';
 import '../widgets/app_avatar.dart';
+import '../widgets/app_shell.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/empty_state.dart';
@@ -66,11 +70,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open document: $e'),
-            backgroundColor: AppColors.danger,
-          ),
+        AppToast.error(
+          context,
+          'Could not open document: $e',
+          title: 'Document unavailable',
         );
       }
     }
@@ -117,11 +120,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           .read<VehicleDetailProvider>()
           .deleteDocument(widget.vehicleId, doc.id);
       if (success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Document deleted successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          'Document deleted successfully',
+          title: 'Document deleted',
         );
       }
     }
@@ -144,11 +146,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           .read<VehicleDetailProvider>()
           .deleteMaintenance(widget.vehicleId, rec.id);
       if (success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Maintenance record deleted successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          'Maintenance record deleted successfully',
+          title: 'Record deleted',
         );
       }
     }
@@ -182,200 +183,135 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        key: const Key('vehicle-detail-scroll-view'),
+        controller: ShellScrollController.maybeOf(context),
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < 600 ? AppSpacing.s24 : AppSpacing.xxl,
+        ),
         child: AppEntrance(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Back Button & Actions Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/vehicles');
-                      }
-                    },
-                    tooltip: 'Back',
-                  ),
-                  if (isAdmin)
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        final detailProvider =
-                            context.read<VehicleDetailProvider>();
-                        final saved = await VehicleFormDialog.show(
-                          context,
-                          vehicle,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 520;
+                  void goBack() {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/vehicles');
+                    }
+                  }
+
+                  final backButton = compact
+                      ? IconButton(
+                          onPressed: goBack,
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          tooltip: 'Back to vehicles',
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: goBack,
+                          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                          label: const Text('Back to vehicles'),
                         );
-                        if (saved == true) {
-                          await detailProvider.loadAll(widget.vehicleId);
-                        }
-                      },
-                      icon: const Icon(Icons.edit, size: 16),
-                      label: const Text('Edit Vehicle'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.cardBackground,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.md,
+
+                  return Row(
+                    children: [
+                      backButton,
+                      const Spacer(),
+                      if (isAdmin)
+                        FilledButton.icon(
+                          key: const Key('vehicle-detail-edit-button'),
+                          onPressed: () async {
+                            final detailProvider =
+                                context.read<VehicleDetailProvider>();
+                            final saved = await VehicleFormDialog.show(
+                              context,
+                              vehicle,
+                            );
+                            if (saved == true) {
+                              await detailProvider.loadAll(widget.vehicleId);
+                            }
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: Text(compact ? 'Edit' : 'Edit vehicle'),
+                          style: compact
+                              ? FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.s12,
+                                    vertical: AppSpacing.s12,
+                                  ),
+                                )
+                              : null,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: AppSpacing.md),
 
               // Gradient Header Card
               Container(
+                key: const Key('vehicle-detail-header'),
                 width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.headerGradientStart, AppColors.headerGradientEnd],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.headerGradientStart.withValues(alpha: 0.2),
-                      offset: const Offset(0, 4),
-                      blurRadius: 16,
-                    ),
-                  ],
+                padding: EdgeInsets.all(
+                  MediaQuery.sizeOf(context).width < 600
+                      ? AppSpacing.s24
+                      : AppSpacing.s32,
                 ),
-                child: Column(
+                decoration: BoxDecoration(
+                  gradient: AppColors.ctaGradient,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  boxShadow: AppShadows.card,
+                ),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 700;
-                        final identity = Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: AppSpacing.md,
-                              runSpacing: AppSpacing.sm,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  vehicle.vehicleNumber,
-                                  style: AppTextStyles.h1.copyWith(
-                                    color: AppColors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                StatusBadge(status: vehicle.status),
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              '${vehicle.brand} ${vehicle.model} • ${vehicle.vehicleType} • ${vehicle.company}',
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                color: AppColors.white.withValues(alpha: 0.85),
-                              ),
-                            ),
-                          ],
-                        );
-                        final driverCard = vehicle.driver != null
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.sm,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.white.withValues(alpha: 0.15),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.input),
-                                  border: Border.all(
-                                    color: AppColors.white
-                                        .withValues(alpha: 0.25),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    AppAvatar(
-                                      name: vehicle.driver!.fullName,
-                                      imageUrl:
-                                          vehicle.driver!.profilePictureUrl,
-                                      size: 32,
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Flexible(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            vehicle.driver!.fullName,
-                                            style: AppTextStyles.labelMedium
-                                                .copyWith(
-                                              color: AppColors.white,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          Text(
-                                            vehicle.driver!.phone ?? '—',
-                                            style: AppTextStyles.bodySmall
-                                                .copyWith(
-                                              color: AppColors.white
-                                                  .withValues(alpha: 0.75),
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.sm,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.white.withValues(alpha: 0.15),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.input),
-                                ),
-                                child: Text(
-                                  'Unassigned Driver',
-                                  style: AppTextStyles.bodySmall.copyWith(
-                                    color:
-                                        AppColors.white.withValues(alpha: 0.8),
-                                  ),
-                                ),
-                              );
-                        if (compact) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.s12),
+                      decoration: BoxDecoration(
+                        color: AppColors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(AppRadius.input),
+                        border: Border.all(
+                          color: AppColors.white.withValues(alpha: 0.24),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.directions_car_rounded,
+                        color: AppColors.white,
+                        size: AppSpacing.s24,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.s16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: AppSpacing.s12,
+                            runSpacing: AppSpacing.s8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              identity,
-                              const SizedBox(height: AppSpacing.md),
-                              driverCard,
+                              Text(
+                                vehicle.vehicleNumber,
+                                style: AppTextStyles.h2.copyWith(
+                                  color: AppColors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              StatusBadge(status: vehicle.status),
                             ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: identity),
-                            const SizedBox(width: AppSpacing.md),
-                            Flexible(child: driverCard),
-                          ],
-                        );
-                      },
+                          ),
+                          const SizedBox(height: AppSpacing.s8),
+                          Text(
+                            '${vehicle.brand} ${vehicle.model} • ${vehicle.vehicleType} • ${vehicle.company}',
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -495,91 +431,308 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
   // ---------------------------------------------------------------------------
   // TAB 1: OVERVIEW
   // ---------------------------------------------------------------------------
-  Widget _buildOverviewTab(dynamic vehicle, bool isAdmin) {
+  Widget _buildOverviewTab(Vehicle vehicle, bool isAdmin) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Specs & Details Grid
+        _buildAlertStrip(vehicle),
+        const SizedBox(height: AppSpacing.s16),
         SectionCard(
-          title: 'Vehicle Specifications',
-          helperText: 'Core identifiers and operational status.',
-          child: Wrap(
-            spacing: AppSpacing.xxl,
-            runSpacing: AppSpacing.lg,
-            children: [
-              InfoTile(label: 'Registration Number', value: vehicle.vehicleNumber),
-              InfoTile(label: 'Brand / Make', value: vehicle.brand),
-              InfoTile(label: 'Model', value: vehicle.model),
-              InfoTile(label: 'Body / Type', value: vehicle.vehicleType),
-              InfoTile(label: 'Operating Company', value: vehicle.company),
-              InfoTile(label: 'Fleet Status', value: vehicle.status),
+          title: 'Vehicle information',
+          helperText: 'Identifiers and audit details for this fleet record.',
+          icon: Icons.directions_car_rounded,
+          child: _InfoGrid(
+            tiles: [
+              InfoTile(label: 'Vehicle ID', value: vehicle.id.toString()),
+              InfoTile(
+                label: 'Registration Number',
+                value: vehicle.vehicleNumber,
+              ),
+              InfoTile(
+                label: 'Make & Model',
+                value: '${vehicle.brand} ${vehicle.model}'.trim(),
+              ),
+              InfoTile(label: 'Vehicle Type', value: vehicle.vehicleType),
+              InfoTile(label: 'Company', value: vehicle.company),
+              InfoTile(
+                label: 'Fleet Status',
+                value: vehicle.status,
+                trailing: StatusBadge(status: vehicle.status),
+              ),
+              InfoTile(
+                label: 'Created',
+                value: _formatTimestamp(vehicle.createdAt),
+              ),
+              InfoTile(
+                label: 'Last Updated',
+                value: _formatTimestamp(vehicle.updatedAt),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.xl),
-
-        // Assigned Driver Card
+        const SizedBox(height: AppSpacing.s16),
         SectionCard(
-          title: 'Assigned Driver',
-          helperText: 'Authorized driver currently assigned to this vehicle.',
-          child: vehicle.driver != null
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppAvatar(
-                      name: vehicle.driver!.fullName,
-                      imageUrl: vehicle.driver!.profilePictureUrl,
-                      size: 54,
+          title: 'Document health',
+          helperText: 'Counts are calculated by the server.',
+          icon: Icons.description_outlined,
+          child: _InfoGrid(
+            tiles: [
+              InfoTile(
+                label: 'Expired Documents',
+                value: vehicle.expiredDocumentCount.toString(),
+              ),
+              InfoTile(
+                label: 'Expiring Soon',
+                value: vehicle.expiringSoonDocumentCount.toString(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s16),
+        _buildDriverSection(vehicle.driver, isAdmin),
+      ],
+    );
+  }
+
+  Widget _buildAlertStrip(Vehicle vehicle) {
+    return Wrap(
+      spacing: AppSpacing.s8,
+      runSpacing: AppSpacing.s8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        StatusBadge(status: vehicle.status),
+        if (vehicle.expiredDocumentCount > 0)
+          _SummaryPill(
+            icon: Icons.error_outline_rounded,
+            label: '${vehicle.expiredDocumentCount} expired document(s)',
+            foreground: AppColors.danger,
+            background: AppColors.dangerTint,
+          ),
+        if (vehicle.expiringSoonDocumentCount > 0)
+          _SummaryPill(
+            icon: Icons.schedule_rounded,
+            label: '${vehicle.expiringSoonDocumentCount} expiring soon',
+            foreground: AppColors.warning,
+            background: AppColors.warningTint,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDriverSection(DriverSummary? driver, bool isAdmin) {
+    if (driver == null) {
+      return SectionCard(
+        title: 'Assigned driver',
+        helperText: 'The vehicle currently has no verified driver assigned.',
+        icon: Icons.person_off_outlined,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.s16),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(AppRadius.input),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.person_off_outlined,
+                  color: AppColors.textSecondary),
+              const SizedBox(width: AppSpacing.s12),
+              Expanded(
+                child: Text(
+                  'No driver is assigned to this vehicle.',
+                  style: AppTextStyles.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final tiles = <InfoTile>[
+      InfoTile(label: 'Full Name', value: driver.fullName),
+      InfoTile(label: 'Phone', value: driver.phone ?? '—'),
+      if (driver.email != null && driver.email!.isNotEmpty)
+        InfoTile(label: 'Email', value: driver.email!),
+      InfoTile(
+        label: 'License Expiry Date',
+        value: _formatDate(driver.licenseExpiryDate),
+        trailing: driver.licenseExpiryStatus != null
+            ? ExpiryBadge(status: driver.licenseExpiryStatus!)
+            : null,
+      ),
+      InfoTile(
+        label: 'Verification',
+        value: driver.verificationStatus ?? '—',
+      ),
+      if (driver.licenseNumber != null && driver.licenseNumber!.isNotEmpty)
+        InfoTile(label: 'License Number', value: driver.licenseNumber!),
+      if (driver.dateOfBirth != null)
+        InfoTile(label: 'Date of Birth', value: _formatDate(driver.dateOfBirth)),
+      if (driver.address != null && driver.address!.isNotEmpty)
+        InfoTile(label: 'Address', value: driver.address!),
+    ];
+
+    return SectionCard(
+      title: 'Assigned driver',
+      helperText: 'Details supplied by the driver profile API.',
+      icon: Icons.person_outline_rounded,
+      trailing: isAdmin
+          ? TextButton.icon(
+              onPressed: () => context.go('/drivers/${driver.id}'),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: const Text('Profile'),
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _DriverIdentity(driver: driver),
+          const SizedBox(height: AppSpacing.s16),
+          _InfoGrid(tiles: tiles),
+        ],
+      ),
+    );
+  }
+
+  String _formatDate(DateTime? date) {
+    if (date == null) return '—';
+    return DateFormat('d MMM yyyy').format(date);
+  }
+
+  String _formatTimestamp(DateTime? value) {
+    if (value == null) return '—';
+    return DateFormat('d MMM yyyy, HH:mm').format(value.toLocal());
+  }
+
+  // ---------------------------------------------------------------------------
+  // OVERVIEW HELPERS
+  // ---------------------------------------------------------------------------
+  Widget _buildDocumentCard(VehicleDocument doc, bool isAdmin) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryTint,
+                  borderRadius: BorderRadius.circular(AppRadius.input),
+                ),
+                child: const Icon(
+                  Icons.description,
+                  color: AppColors.primary,
+                  size: AppSpacing.s24,
+                ),
+              ),
+              ExpiryBadge(status: doc.expiryStatus),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            doc.name,
+            style: AppTextStyles.labelLarge.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            doc.documentType,
+            style: AppTextStyles.bodySmall.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            doc.expiryDate != null
+                ? 'Expires: ${doc.expiryDate}'
+                : 'No expiration date',
+            style: AppTextStyles.bodySmall.copyWith(
+              color: doc.expiryStatus == 'EXPIRED'
+                  ? AppColors.danger
+                  : (doc.expiryStatus == 'EXPIRING_SOON'
+                      ? AppColors.warning
+                      : AppColors.textSecondary),
+            ),
+          ),
+          if (doc.issueDate != null && doc.issueDate!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s4),
+              child: Text(
+                'Issued: ${doc.issueDate}',
+                style: AppTextStyles.bodySmall,
+              ),
+            ),
+          if (doc.notes != null && doc.notes!.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s4),
+              child: Text(
+                'Notes: ${doc.notes}',
+                style: AppTextStyles.bodySmall,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.s4),
+            child: Text(
+              'Uploaded by ${doc.uploadedByName}',
+              style: AppTextStyles.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Spacer(),
+          const Divider(color: AppColors.border),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                doc.fileSizeFormatted,
+                style: AppTextStyles.bodySmall,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    tooltip: 'Open in new tab',
+                    onPressed: () => _openDocumentUrl(doc.fileUrl),
+                  ),
+                  if (isAdmin) ...[
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      tooltip: 'Edit document',
+                      onPressed: () => _showDocumentSheet(doc: doc),
                     ),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                vehicle.driver!.fullName,
-                                style: AppTextStyles.labelLarge.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (isAdmin)
-                                InkWell(
-                                  onTap: () => context
-                                      .go('/drivers/${vehicle.driver!.id}'),
-                                  child: const Text(
-                                    'View Profile →',
-                                    style: TextStyle(
-                                      color: AppColors.primary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Phone: ${vehicle.driver!.phone ?? "—"}',
-                            style: AppTextStyles.bodyMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: AppColors.danger,
                       ),
+                      tooltip: 'Delete document',
+                      onPressed: () => _handleDeleteDocument(doc),
                     ),
                   ],
-                )
-              : const Text(
-                  'No driver assigned to this vehicle.',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-        ),
-      ],
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -635,7 +788,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 380,
-              mainAxisExtent: 220,
+              mainAxisExtent: 360,
               crossAxisSpacing: AppSpacing.lg,
               mainAxisSpacing: AppSpacing.lg,
             ),
@@ -646,108 +799,6 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
             },
           ),
       ],
-    );
-  }
-
-  Widget _buildDocumentCard(VehicleDocument doc, bool isAdmin) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            offset: const Offset(0, 2),
-            blurRadius: 8,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.description,
-                    color: AppColors.primary, size: 24),
-              ),
-              ExpiryBadge(status: doc.expiryStatus),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            doc.name,
-            style: AppTextStyles.labelLarge.copyWith(fontWeight: FontWeight.bold),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            doc.documentType,
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            doc.expiryDate != null
-                ? 'Expires: ${doc.expiryDate}'
-                : 'No expiration date',
-            style: AppTextStyles.bodySmall.copyWith(
-              color: doc.expiryStatus == 'EXPIRED'
-                  ? AppColors.danger
-                  : (doc.expiryStatus == 'EXPIRING_SOON'
-                      ? AppColors.warning
-                      : AppColors.textSecondary),
-            ),
-          ),
-          const Spacer(),
-          const Divider(color: AppColors.border),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                doc.fileSizeFormatted,
-                style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textTertiary,
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.open_in_new, size: 18),
-                    tooltip: 'Open in new tab',
-                    onPressed: () => _openDocumentUrl(doc.fileUrl),
-                  ),
-                  if (isAdmin) ...[
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      tooltip: 'Edit document',
-                      onPressed: () => _showDocumentSheet(doc: doc),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline,
-                          size: 18, color: AppColors.danger),
-                      tooltip: 'Delete document',
-                      onPressed: () => _handleDeleteDocument(doc),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
@@ -1009,6 +1060,150 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
   }
 }
 
+class _InfoGrid extends StatelessWidget {
+  final List<InfoTile> tiles;
+
+  const _InfoGrid({required this.tiles});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = width >= 760 ? 3 : (width >= 480 ? 2 : 1);
+        final gap = AppSpacing.s12;
+        final itemWidth = (width - (gap * (columns - 1))) / columns;
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final tile in tiles)
+              SizedBox(width: itemWidth, child: tile),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DriverIdentity extends StatelessWidget {
+  final DriverSummary driver;
+
+  const _DriverIdentity({required this.driver});
+
+  @override
+  Widget build(BuildContext context) {
+    final identity = Row(
+      children: [
+        AppAvatar(
+          name: driver.fullName,
+          imageUrl: driver.profilePictureUrl,
+          size: AvatarSize.medium,
+        ),
+        const SizedBox(width: AppSpacing.s12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                driver.fullName,
+                style: AppTextStyles.labelLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              Text(
+                driver.phone ?? 'No phone number',
+                style: AppTextStyles.bodySmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final badge = driver.verificationStatus != null
+        ? VerificationBadge(status: driver.verificationStatus!)
+        : const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s16),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                identity,
+                const SizedBox(height: AppSpacing.s12),
+                badge,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: identity),
+              const SizedBox(width: AppSpacing.s12),
+              badge,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SummaryPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color foreground;
+  final Color background;
+
+  const _SummaryPill({
+    required this.icon,
+    required this.label,
+    required this.foreground,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s12,
+        vertical: AppSpacing.s8,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: foreground.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: foreground),
+          const SizedBox(width: AppSpacing.s8),
+          Text(
+            label,
+            style: AppTextStyles.label.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // -----------------------------------------------------------------------------
 // DOCUMENT FORM SHEET
 // -----------------------------------------------------------------------------
@@ -1067,11 +1262,10 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     if (!_formKey.currentState!.validate()) return;
 
     if (!widget.isEditing && (_uploadId == null || _uploadId!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please upload a document file (PDF or image).'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppToast.error(
+        context,
+        'Please upload a document file (PDF or image).',
+        title: 'File required',
       );
       return;
     }
@@ -1102,15 +1296,14 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     if (mounted) {
       setState(() => _isSaving = false);
       if (success) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(widget.isEditing
-                ? 'Document updated successfully'
-                : 'Document uploaded successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          widget.isEditing
+              ? 'Document updated successfully'
+              : 'Document uploaded successfully',
+          title: widget.isEditing ? 'Document updated' : 'Document uploaded',
         );
+        Navigator.of(context).pop();
       }
     }
   }
@@ -1326,11 +1519,10 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
 
     final costVal = double.tryParse(_costController.text.trim());
     if (costVal == null || costVal < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid cost (0 or greater).'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppToast.error(
+        context,
+        'Please enter a valid cost (0 or greater).',
+        title: 'Invalid cost',
       );
       return;
     }
@@ -1363,15 +1555,14 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
     if (mounted) {
       setState(() => _isSaving = false);
       if (success) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(widget.isEditing
-                ? 'Maintenance record updated'
-                : 'Service logged successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          widget.isEditing
+              ? 'Maintenance record updated'
+              : 'Service logged successfully',
+          title: widget.isEditing ? 'Record updated' : 'Service logged',
         );
+        Navigator.of(context).pop();
       }
     }
   }

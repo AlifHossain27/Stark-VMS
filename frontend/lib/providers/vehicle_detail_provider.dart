@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/maintenance_record.dart';
 import '../models/page_response.dart';
 import '../models/vehicle.dart';
 import '../models/vehicle_document.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_exception.dart';
 import '../services/document_api_service.dart';
 import '../services/maintenance_api_service.dart';
@@ -42,9 +44,38 @@ class VehicleDetailProvider extends ChangeNotifier {
     VehicleApiService? vehicleService,
     DocumentApiService? documentService,
     MaintenanceApiService? maintenanceService,
-  })  : _vehicleService = vehicleService ?? VehicleApiService(),
-        _documentService = documentService ?? DocumentApiService(),
-        _maintenanceService = maintenanceService ?? MaintenanceApiService();
+    AuthProvider? authProvider,
+    http.Client? httpClient,
+  })  : _vehicleService = vehicleService ?? VehicleApiService(
+          client: httpClient,
+          tokenGetter: authProvider == null ? null : () => authProvider.token,
+          onUnauthorized: authProvider == null
+              ? null
+              : () => authProvider.handleSessionExpired(),
+          onSlowStateChanged: authProvider == null
+              ? null
+              : (slow) => authProvider.setServerWakingUp(slow),
+        ),
+        _documentService = documentService ?? DocumentApiService(
+          client: httpClient,
+          tokenGetter: authProvider == null ? null : () => authProvider.token,
+          onUnauthorized: authProvider == null
+              ? null
+              : () => authProvider.handleSessionExpired(),
+          onSlowStateChanged: authProvider == null
+              ? null
+              : (slow) => authProvider.setServerWakingUp(slow),
+        ),
+        _maintenanceService = maintenanceService ?? MaintenanceApiService(
+          client: httpClient,
+          tokenGetter: authProvider == null ? null : () => authProvider.token,
+          onUnauthorized: authProvider == null
+              ? null
+              : () => authProvider.handleSessionExpired(),
+          onSlowStateChanged: authProvider == null
+              ? null
+              : (slow) => authProvider.setServerWakingUp(slow),
+        );
 
   Vehicle? get vehicle => _vehicle;
   List<VehicleDocument> get documents => _documents;

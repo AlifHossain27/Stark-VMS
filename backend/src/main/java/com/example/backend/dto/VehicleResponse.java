@@ -1,9 +1,9 @@
 package com.example.backend.dto;
 
-import com.example.backend.entity.Driver;
 import com.example.backend.entity.Vehicle;
 import com.example.backend.entity.VehicleStatus;
 import com.example.backend.entity.VehicleType;
+import com.example.backend.util.ExpiryStatusCalculator;
 
 import java.time.Instant;
 
@@ -30,10 +30,23 @@ public record VehicleResponse(
     }
 
     public static VehicleResponse fromEntity(Vehicle vehicle, long expiredCount, long expiringSoonCount) {
+        return fromEntity(vehicle, expiredCount, expiringSoonCount, null, false);
+    }
+
+    public static VehicleResponse fromEntity(
+            Vehicle vehicle,
+            long expiredCount,
+            long expiringSoonCount,
+            ExpiryStatusCalculator expiryStatusCalculator,
+            boolean includePrivateDriverDetails
+    ) {
         DriverSummaryDto driverDto = null;
         if (vehicle.getDriver() != null) {
-            Driver d = vehicle.getDriver();
-            driverDto = new DriverSummaryDto(d.getId(), d.getFullName(), d.getPhone(), d.getProfilePictureUrl());
+            driverDto = DriverSummaryDto.fromEntity(
+                    vehicle.getDriver(),
+                    expiryStatusCalculator,
+                    includePrivateDriverDetails
+            );
         }
         return new VehicleResponse(
                 vehicle.getId(),

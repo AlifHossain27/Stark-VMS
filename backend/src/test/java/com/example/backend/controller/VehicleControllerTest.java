@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -98,7 +99,7 @@ class VehicleControllerTest {
                 Instant.parse("2026-11-09T12:00:00Z")
         );
 
-        when(vehicleService.getVehicles(any(), any(), any(), any(), any(), any(), any()))
+        when(vehicleService.getVehicles(any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(new com.example.backend.dto.PagedResponse<>(List.of(response), 0, 10, 1, 1, true, true));
 
         mockMvc.perform(get("/api/vehicles")
@@ -131,7 +132,7 @@ class VehicleControllerTest {
                 Instant.parse("2026-11-09T12:00:00Z")
         );
 
-        when(vehicleService.getVehicleById(1L)).thenReturn(response);
+        when(vehicleService.getVehicleById(eq(1L), anyBoolean())).thenReturn(response);
 
         mockMvc.perform(get("/api/vehicles/1")
                         .with(USER_JWT)
@@ -143,8 +144,54 @@ class VehicleControllerTest {
     }
 
     @Test
+    void getVehicleById_adminReceivesPrivateDriverDetails() throws Exception {
+        when(vehicleSecurityService.canViewPrivateDriverDetails(any(), eq(1L))).thenReturn(true);
+        when(vehicleService.getVehicleById(eq(1L), eq(true))).thenReturn(new VehicleResponse(
+                1L,
+                "DHAKA-METRO-GA-11-2233",
+                "Toyota",
+                "Hiace",
+                "Stark Logistics",
+                VehicleType.VAN,
+                VehicleStatus.ACTIVE,
+                Instant.parse("2026-11-09T12:00:00Z"),
+                Instant.parse("2026-11-09T12:00:00Z")
+        ));
+
+        mockMvc.perform(get("/api/vehicles/1")
+                        .with(ADMIN_JWT)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        verify(vehicleService).getVehicleById(1L, true);
+    }
+
+    @Test
+    void getVehicleById_userDoesNotReceivePrivateDriverDetails() throws Exception {
+        when(vehicleSecurityService.canViewPrivateDriverDetails(any(), eq(1L))).thenReturn(false);
+        when(vehicleService.getVehicleById(eq(1L), eq(false))).thenReturn(new VehicleResponse(
+                1L,
+                "DHAKA-METRO-GA-11-2233",
+                "Toyota",
+                "Hiace",
+                "Stark Logistics",
+                VehicleType.VAN,
+                VehicleStatus.ACTIVE,
+                Instant.parse("2026-11-09T12:00:00Z"),
+                Instant.parse("2026-11-09T12:00:00Z")
+        ));
+
+        mockMvc.perform(get("/api/vehicles/1")
+                        .with(USER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        verify(vehicleService).getVehicleById(1L, false);
+    }
+
+    @Test
     void getVehicleById_notFound_shouldReturn404() throws Exception {
-        when(vehicleService.getVehicleById(99L))
+        when(vehicleService.getVehicleById(eq(99L), anyBoolean()))
                 .thenThrow(new ResourceNotFoundException("Vehicle not found with id 99"));
 
         mockMvc.perform(get("/api/vehicles/99")

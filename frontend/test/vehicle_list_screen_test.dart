@@ -92,6 +92,14 @@ Widget createTestWidget(
   );
 }
 
+Future<void> openVehicleActionsMenu(WidgetTester tester) async {
+  final menu = find.byKey(const Key('vehicle-actions-1'));
+  expect(menu, findsOneWidget);
+  await tester.ensureVisible(menu);
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('displays empty state with add button when no vehicles exist', (tester) async {
     final auth = AuthProvider();
@@ -150,8 +158,14 @@ void main() {
     expect(find.text('Stark Logistics'), findsOneWidget);
     expect(find.text('VAN'), findsWidgets);
     expect(find.text('ACTIVE'), findsWidgets);
+
+    await openVehicleActionsMenu(tester);
+    expect(find.byKey(const ValueKey('view-vehicle-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('edit-vehicle-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('delete-vehicle-1')), findsOneWidget);
+    expect(find.text('View Details'), findsOneWidget);
+    expect(find.text('Edit Vehicle'), findsOneWidget);
+    expect(find.text('Delete Vehicle'), findsOneWidget);
   });
 
   testWidgets('hides delete action button when user is role USER', (tester) async {
@@ -186,8 +200,13 @@ void main() {
     await tester.pumpWidget(createTestWidget(fakeService, authProvider: auth));
     await tester.pumpAndSettle();
 
+    await openVehicleActionsMenu(tester);
+    expect(find.byKey(const ValueKey('view-vehicle-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('edit-vehicle-1')), findsNothing);
     expect(find.byKey(const ValueKey('delete-vehicle-1')), findsNothing);
+    expect(find.text('View Details'), findsOneWidget);
+    expect(find.text('Edit Vehicle'), findsNothing);
+    expect(find.text('Delete Vehicle'), findsNothing);
   });
 
   testWidgets('displays error state with retry connection button on failure', (tester) async {

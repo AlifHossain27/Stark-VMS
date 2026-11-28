@@ -48,4 +48,31 @@ public class VehicleSecurityService {
 
         return false;
     }
+
+    @Transactional(readOnly = true)
+    public boolean canViewPrivateDriverDetails(Authentication authentication, Long vehicleId) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return false;
+        }
+
+        String email = authentication.getName();
+        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (user == null || !user.isEnabled()) {
+            return false;
+        }
+
+        if (user.getRole() == Role.ADMIN) {
+            return true;
+        }
+
+        if (user.getRole() == Role.DRIVER && vehicleId != null) {
+            Vehicle vehicle = vehicleRepository.findById(vehicleId).orElse(null);
+            return vehicle != null
+                    && vehicle.getDriver() != null
+                    && vehicle.getDriver().getUser() != null
+                    && vehicle.getDriver().getUser().getId().equals(user.getId());
+        }
+
+        return false;
+    }
 }

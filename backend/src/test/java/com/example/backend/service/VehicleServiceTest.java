@@ -2,9 +2,12 @@ package com.example.backend.service;
 
 import com.example.backend.dto.VehicleRequest;
 import com.example.backend.dto.VehicleResponse;
+import com.example.backend.entity.Driver;
+import com.example.backend.entity.LicenseExpiryStatus;
 import com.example.backend.entity.Vehicle;
 import com.example.backend.entity.VehicleStatus;
 import com.example.backend.entity.VehicleType;
+import com.example.backend.entity.VerificationStatus;
 import com.example.backend.exception.DuplicateResourceException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.repository.VehicleRepository;
@@ -16,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -91,6 +95,42 @@ class VehicleServiceTest {
         assertThat(response.id()).isEqualTo(1L);
         assertThat(response.brand()).isEqualTo("Toyota");
         assertThat(response.company()).isEqualTo("Stark Logistics");
+    }
+
+    @Test
+    void getVehicleById_includesDriverDetailsAndRedactsPrivateFields() {
+        Driver driver = new Driver();
+        driver.setId(3L);
+        driver.setFullName("Rahim Uddin");
+        driver.setPhone("+8801700000000");
+        driver.setEmail("rahim@example.com");
+        driver.setProfilePictureUrl("https://example.com/rahim.png");
+        driver.setLicenseNumber("DL-12345");
+        driver.setLicenseExpiryDate(LocalDate.of(2027, 5, 20));
+        driver.setDateOfBirth(LocalDate.of(1990, 1, 2));
+        driver.setAddress("Dhaka");
+        driver.setVerificationStatus(VerificationStatus.VERIFIED);
+        vehicle.setDriver(driver);
+
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        when(expiryStatusCalculator.calculateStatus(LocalDate.of(2027, 5, 20)))
+                .thenReturn(LicenseExpiryStatus.VALID);
+
+        VehicleResponse privileged = vehicleService.getVehicleById(1L, true);
+        assertThat(privileged.driver().fullName()).isEqualTo("Rahim Uddin");
+        assertThat(privileged.driver().licenseExpiryDate()).isEqualTo(LocalDate.of(2027, 5, 20));
+        assertThat(privileged.driver().licenseExpiryStatus()).isEqualTo(LicenseExpiryStatus.VALID);
+        assertThat(privileged.driver().verificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(privileged.driver().licenseNumber()).isEqualTo("DL-12345");
+        assertThat(privileged.driver().dateOfBirth()).isEqualTo(LocalDate.of(1990, 1, 2));
+        assertThat(privileged.driver().address()).isEqualTo("Dhaka");
+
+        VehicleResponse restricted = vehicleService.getVehicleById(1L, false);
+        assertThat(restricted.driver().fullName()).isEqualTo("Rahim Uddin");
+        assertThat(restricted.driver().licenseExpiryStatus()).isEqualTo(LicenseExpiryStatus.VALID);
+        assertThat(restricted.driver().licenseNumber()).isNull();
+        assertThat(restricted.driver().dateOfBirth()).isNull();
+        assertThat(restricted.driver().address()).isNull();
     }
 
     @Test
@@ -269,7 +309,6 @@ class VehicleServiceTest {
 
     @Test
     void deleteVehicle_success() {
-        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
         when(vehicleRepository.existsById(1L)).thenReturn(true);
         doNothing().when(maintenanceRecordRepository).deleteByVehicleId(1L);
         when(vehicleDocumentRepository.findByVehicleId(1L)).thenReturn(List.of());

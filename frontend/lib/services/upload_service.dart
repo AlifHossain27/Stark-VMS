@@ -32,7 +32,15 @@ class UploadService {
   UploadService({
     ApiClient? apiClient,
     http.Client? httpClient,
-  })  : _api = apiClient ?? ApiClient(),
+    String? Function()? tokenGetter,
+    void Function()? onUnauthorized,
+    void Function(bool isSlow)? onSlowStateChanged,
+  })  : _api = apiClient ??
+            ApiClient(
+              tokenGetter: tokenGetter,
+              onUnauthorized: onUnauthorized,
+              onSlowStateChanged: onSlowStateChanged,
+            ),
         _httpClient = httpClient ?? http.Client();
 
   /// Validates file type and size locally before requesting a presigned upload.
@@ -139,17 +147,13 @@ class UploadService {
     final uri = Uri.parse(presign.uploadUrl);
     final mediaType = MediaType.parse(contentType);
 
-    final String method = presign.method.toUpperCase();
-    final request = http.MultipartRequest(method, uri);
-
-    if (presign.headers.isNotEmpty) {
-      request.headers.addAll(presign.headers);
-    }
-
-    if (presign.fields != null && presign.fields!.isNotEmpty) {
+    // UploadThing v7 expects PUT with multipart/form-data and a `file` part.
+    // Keep the method from the presign response so the backend stays in control.
+    final request = http.MultipartRequest(presign.method.toUpperCase(), uri);
+    request.headers.addAll(presign.headers);
+    if (presign.fields != null) {
       request.fields.addAll(presign.fields!);
     }
-
     request.files.add(
       http.MultipartFile.fromBytes(
         'file',

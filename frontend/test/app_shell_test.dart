@@ -217,12 +217,18 @@ void main() {
   });
 
   group('AppShell header register vehicle action', () {
-    for (final location in const [
+    const locations = [
       '/dashboard',
       '/vehicles',
+      '/vehicles/1',
       '/drivers',
+      '/drivers/new',
+      '/drivers/7',
+      '/drivers/7/edit',
       '/alerts',
-    ]) {
+    ];
+
+    for (final location in locations) {
       testWidgets('hides the desktop button on $location', (tester) async {
         tester.view.physicalSize = const Size(1440, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -233,30 +239,18 @@ void main() {
 
         expect(find.text('Register vehicle'), findsNothing);
       });
+
+      testWidgets('hides the compact button on $location', (tester) async {
+        tester.view.physicalSize = const Size(500, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(createHeaderTestWidget(location));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Register'), findsNothing);
+      });
     }
-
-    testWidgets('keeps the desktop button on other admin pages',
-        (tester) async {
-      tester.view.physicalSize = const Size(1440, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(createHeaderTestWidget('/drivers/new'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Register vehicle'), findsOneWidget);
-    });
-
-    testWidgets('hides the compact button on /dashboard', (tester) async {
-      tester.view.physicalSize = const Size(500, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(createHeaderTestWidget('/dashboard'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Register'), findsNothing);
-    });
   });
 }
 

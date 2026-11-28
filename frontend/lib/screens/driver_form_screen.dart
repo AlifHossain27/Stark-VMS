@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/motion.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/upload_field.dart';
@@ -116,6 +117,14 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
     }
   }
 
+  void _handleBack() {
+    if (widget.isEditing) {
+      context.go('/drivers/${widget.driverId}');
+    } else {
+      context.go('/drivers');
+    }
+  }
+
   Future<void> _handleSubmit() async {
     final provider = context.read<DriverAdminProvider>();
     provider.clearErrors();
@@ -125,11 +134,10 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
     }
 
     if (!widget.isEditing && (_uploadId == null || _uploadId!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please upload a profile photo for the new driver'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppToast.error(
+        context,
+        'Please upload a profile photo for the new driver',
+        title: 'Photo required',
       );
       return;
     }
@@ -150,22 +158,20 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
     if (widget.isEditing) {
       final success = await provider.updateDriver(widget.driverId!, data);
       if (success != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Driver updated successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          'Driver updated successfully',
+          title: 'Driver updated',
         );
         context.go('/drivers/${widget.driverId}');
       }
     } else {
       final created = await provider.createDriver(data);
       if (created != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Driver created successfully'),
-            backgroundColor: AppColors.success,
-          ),
+        AppToast.success(
+          context,
+          'Driver created successfully',
+          title: 'Driver created',
         );
         context.go('/drivers/${created.id}');
       }
@@ -177,10 +183,28 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
     final provider = context.watch<DriverAdminProvider>();
 
     if (widget.isEditing && provider.isLoadingDetail && !_initialized) {
-      return const Scaffold(
-        body: Center(child: SkeletonCard(height: 360)),
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: AppEntrance(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SkeletonCard(height: 320),
+                const SizedBox(height: AppSpacing.s16),
+                Text(
+                  'Loading driver record…',
+                  style: AppTextStyles.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
+
+    final pagePadding =
+        MediaQuery.sizeOf(context).width < 600 ? AppSpacing.s24 : AppSpacing.xxl;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -191,84 +215,27 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                  padding: EdgeInsets.all(pagePadding),
                   child: AppEntrance(
                     child: Form(
                       key: _formKey,
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Header
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.arrow_back),
-                                onPressed: () {
-                                  if (widget.isEditing) {
-                                    context.go('/drivers/${widget.driverId}');
-                                  } else {
-                                    context.go('/drivers');
-                                  }
-                                },
-                                tooltip: 'Back',
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  widget.isEditing
-                                      ? 'Edit Driver'
-                                      : 'Register New Driver',
-                                  style: AppTextStyles.h1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            widget.isEditing
-                                ? 'Update driver profile details and license information.'
-                                : 'Create a verified driver profile directly in the fleet system.',
-                            style: AppTextStyles.bodyMedium.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                          _buildHeader(),
                           const SizedBox(height: AppSpacing.xl),
 
-                          // Action error banner
                           if (provider.actionError != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: AppColors.dangerTint,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                    color: AppColors.danger.withValues(alpha: 0.3)),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.error_outline,
-                                      color: AppColors.danger),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Text(
-                                      provider.actionError!,
-                                      style: AppTextStyles.bodyMedium
-                                          .copyWith(color: AppColors.danger),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            _buildActionErrorBanner(provider.actionError!),
                             const SizedBox(height: AppSpacing.lg),
                           ],
 
-                          // Profile Picture Section
                           SectionCard(
-                            title: 'Profile Photo',
+                            title: 'Profile photo',
                             helperText: widget.isEditing
                                 ? 'Upload a new photo to replace the current picture.'
                                 : 'A clear profile picture is required for new driver records.',
+                            icon: Icons.photo_camera_outlined,
                             child: Center(
                               child: UploadField(
                                 label: 'Driver Photo',
@@ -282,22 +249,19 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                   });
                                 },
                                 onRemove: () {
-                                  setState(() {
-                                    _uploadId = null;
-                                  });
+                                  setState(() => _uploadId = null);
                                 },
                               ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xl),
 
-                          // Personal Information Section
                           SectionCard(
-                            title: 'Personal Information',
-                            helperText:
-                                'Driver contact and identity details.',
-                            child: Column(
-                              children: [
+                            title: 'Personal information',
+                            helperText: 'Contact details and identity records.',
+                            icon: Icons.person_outline_rounded,
+                            child: _buildFieldGrid(
+                              fields: [
                                 _buildTextField(
                                   controller: _fullNameController,
                                   label: 'Full Name *',
@@ -314,7 +278,6 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
                                 _buildTextField(
                                   controller: _emailController,
                                   label: 'Email (Optional)',
@@ -330,7 +293,6 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
                                 _buildTextField(
                                   controller: _phoneController,
                                   label: 'Phone Number *',
@@ -348,7 +310,6 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
                                 _buildDateField(
                                   controller: _dobController,
                                   label: 'Date of Birth (Must be 18+) *',
@@ -358,7 +319,10 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                   onTap: () {
                                     final now = DateTime.now();
                                     final maxDate = DateTime(
-                                        now.year - 18, now.month, now.day);
+                                      now.year - 18,
+                                      now.month,
+                                      now.day,
+                                    );
                                     _pickDate(
                                       controller: _dobController,
                                       initialDate: maxDate,
@@ -374,7 +338,10 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                       final dob = DateTime.parse(v.trim());
                                       final now = DateTime.now();
                                       final eighteenYearsAgo = DateTime(
-                                          now.year - 18, now.month, now.day);
+                                        now.year - 18,
+                                        now.month,
+                                        now.day,
+                                      );
                                       if (dob.isAfter(eighteenYearsAgo)) {
                                         return 'Driver must be at least 18 years old';
                                       }
@@ -384,7 +351,6 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
                                 _buildTextField(
                                   controller: _addressController,
                                   label: 'Residential Address *',
@@ -406,13 +372,13 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                           ),
                           const SizedBox(height: AppSpacing.xl),
 
-                          // License Information Section
                           SectionCard(
-                            title: 'Driving License',
+                            title: 'Driving licence',
                             helperText:
-                                'Official driving permit number and expiration date.',
-                            child: Column(
-                              children: [
+                                'Official permit number and expiration date.',
+                            icon: Icons.credit_card_outlined,
+                            child: _buildFieldGrid(
+                              fields: [
                                 _buildTextField(
                                   controller: _licenseNumberController,
                                   label: 'License Number *',
@@ -431,19 +397,18 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                                     return null;
                                   },
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
                                 _buildDateField(
                                   controller: _licenseExpiryController,
                                   label: 'License Expiry Date *',
                                   hintText: 'YYYY-MM-DD',
-                                  errorText: provider
-                                      .fieldErrors['licenseExpiryDate'],
+                                  errorText:
+                                      provider.fieldErrors['licenseExpiryDate'],
                                   onTap: () {
                                     final now = DateTime.now();
                                     _pickDate(
                                       controller: _licenseExpiryController,
-                                      initialDate: now.add(
-                                          const Duration(days: 365)),
+                                      initialDate:
+                                          now.add(const Duration(days: 365)),
                                       firstDate: DateTime(2000),
                                       lastDate: DateTime(2050),
                                     );
@@ -463,7 +428,7 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 100), // padding for sticky bar
+                          const SizedBox(height: AppSpacing.xxl * 2),
                         ],
                       ),
                     ),
@@ -471,89 +436,232 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                 ),
               ),
 
-              // Sticky Bottom Action Bar
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xxl,
-                  vertical: AppSpacing.lg,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.cardBackground,
-                  border: const Border(
-                    top: BorderSide(color: AppColors.border),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      offset: const Offset(0, -2),
-                      blurRadius: 8,
-                    ),
-                  ],
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    OutlinedButton(
-                      onPressed: provider.isActionRunning
-                          ? null
-                          : () {
-                              if (widget.isEditing) {
-                                context.go('/drivers/${widget.driverId}');
-                              } else {
-                                context.go('/drivers');
-                              }
-                            },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xl,
-                          vertical: AppSpacing.md,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.input),
-                        ),
-                      ),
-                      child: const Text('Cancel'),
-                    ),
-                    ElevatedButton(
-                      onPressed:
-                          provider.isActionRunning ? null : _handleSubmit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.cardBackground,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xxl,
-                          vertical: AppSpacing.md,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.input),
-                        ),
-                      ),
-                      child: provider.isActionRunning
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.cardBackground,
-                              ),
-                            )
-                          : Text(
-                              widget.isEditing
-                                  ? 'Save Changes'
-                                  : 'Create Driver',
-                              style: AppTextStyles.labelLarge.copyWith(
-                                color: AppColors.cardBackground,
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildActionBar(provider.isActionRunning, pagePadding),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      key: const Key('driver-form-header'),
+      width: double.infinity,
+      padding: EdgeInsets.all(
+        MediaQuery.sizeOf(context).width < 600
+            ? AppSpacing.s24
+            : AppSpacing.s32,
+      ),
+      decoration: BoxDecoration(
+        gradient: AppColors.ctaGradient,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        boxShadow: AppShadows.card,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 560;
+          final backButton = IconButton(
+            onPressed: _handleBack,
+            icon: const Icon(
+              Icons.arrow_back_rounded,
+              color: AppColors.white,
+            ),
+            tooltip: 'Back',
+          );
+
+          final identity = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'ADMIN  •  DRIVER RECORD',
+                style: AppTextStyles.label.copyWith(
+                  color: AppColors.onDarkSubtle,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                widget.isEditing ? 'Edit Driver' : 'Register New Driver',
+                style: AppTextStyles.h2.copyWith(color: AppColors.white),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                widget.isEditing
+                    ? 'Update profile details and license information.'
+                    : 'Create a verified driver profile in the fleet system.',
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.onDarkSubtle,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          );
+
+          final modeChip = Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s12,
+              vertical: AppSpacing.s8,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.onDarkRaised,
+              borderRadius: BorderRadius.circular(AppRadius.input),
+              border: Border.all(color: AppColors.onDarkRaisedBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.badge_outlined,
+                  color: AppColors.white,
+                  size: AppSpacing.s20,
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                Text(
+                  widget.isEditing ? 'EDIT MODE' : 'NEW RECORD',
+                  style: AppTextStyles.label.copyWith(color: AppColors.white),
+                ),
+              ],
+            ),
+          );
+
+          if (narrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    backButton,
+                    const SizedBox(width: AppSpacing.s8),
+                    Expanded(child: identity),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.s16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: modeChip,
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              backButton,
+              const SizedBox(width: AppSpacing.s16),
+              Expanded(child: identity),
+              const SizedBox(width: AppSpacing.s16),
+              modeChip,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildActionErrorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.dangerTint,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.danger),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.danger,
+            size: AppSpacing.s20,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              message,
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFieldGrid({required List<Widget> fields}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 640 ? 2 : 1;
+        final gap = AppSpacing.s16;
+        final itemWidth = columns == 1
+            ? constraints.maxWidth
+            : (constraints.maxWidth - gap) / columns;
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final field in fields) SizedBox(width: itemWidth, child: field),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildActionBar(bool isActionRunning, double pagePadding) {
+    return Container(
+      key: const Key('driver-form-actions'),
+      padding: EdgeInsets.symmetric(
+        horizontal: pagePadding,
+        vertical: AppSpacing.s16,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: const Border(top: BorderSide(color: AppColors.border)),
+        boxShadow: AppShadows.card,
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpacing.s12,
+        runSpacing: AppSpacing.s12,
+        children: [
+          OutlinedButton.icon(
+            onPressed: isActionRunning ? null : _handleBack,
+            icon: const Icon(Icons.close_rounded, size: AppSpacing.s20),
+            label: const Text('Cancel'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.md,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.input),
+              ),
+            ),
+          ),
+          FilledButton.icon(
+            key: const Key('driver-form-submit-button'),
+            onPressed: isActionRunning ? null : _handleSubmit,
+            icon: const Icon(Icons.save_outlined, size: AppSpacing.s20),
+            label: Text(widget.isEditing ? 'Save Changes' : 'Create Driver'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.cardBackground,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.md,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.input),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -584,16 +692,20 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
             errorText: errorText,
             filled: true,
             fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.md,
+            ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.border),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.border),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.primary, width: 2),
             ),
           ),
@@ -623,19 +735,27 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
           decoration: InputDecoration(
             hintText: hintText,
             errorText: errorText,
-            suffixIcon: const Icon(Icons.calendar_today, size: 20),
+            suffixIcon: const Icon(
+              Icons.calendar_today,
+              size: AppSpacing.s20,
+              color: AppColors.textSecondary,
+            ),
             filled: true,
             fillColor: AppColors.surface,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.md,
+            ),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.border),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.border),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.input),
               borderSide: const BorderSide(color: AppColors.primary, width: 2),
             ),
           ),

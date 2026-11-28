@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/driver.dart';
 import '../models/vehicle.dart';
+import '../providers/auth_provider.dart';
 import '../providers/vehicle_provider.dart';
 import '../services/api_exception.dart';
 import '../services/driver_api_service.dart';
@@ -53,6 +54,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
 
   List<DriverOption> _verifiedDrivers = [];
   bool _isLoadingDrivers = false;
+  String? _driverLoadError;
   bool _isLoadingVehicle = false;
   bool _isSubmitting = false;
 
@@ -90,6 +92,40 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _initData());
   }
 
+  AuthProvider? get _authOrNull {
+    try {
+      return context.read<AuthProvider>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  VehicleApiService get _vehicleApi {
+    if (widget.vehicleApiService != null) return widget.vehicleApiService!;
+
+    final auth = _authOrNull;
+    if (auth == null) return VehicleApiService();
+
+    return VehicleApiService(
+      tokenGetter: () => auth.token,
+      onUnauthorized: () => auth.handleSessionExpired(),
+      onSlowStateChanged: (slow) => auth.setServerWakingUp(slow),
+    );
+  }
+
+  DriverApiService get _driverApi {
+    if (widget.driverApiService != null) return widget.driverApiService!;
+
+    final auth = _authOrNull;
+    if (auth == null) return DriverApiService();
+
+    return DriverApiService(
+      tokenGetter: () => auth.token,
+      onUnauthorized: () => auth.handleSessionExpired(),
+      onSlowStateChanged: (slow) => auth.setServerWakingUp(slow),
+    );
+  }
+
   Future<void> _initData() async {
     // 1. If we have a vehicle passed in, populate
     if (widget.vehicle != null) {
@@ -98,8 +134,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
       // Load vehicle by ID
       setState(() => _isLoadingVehicle = true);
       try {
-        final vehicle = await (widget.vehicleApiService ?? VehicleApiService())
-            .getById(widget.vehicleId!);
+        final vehicle = await _vehicleApi.getById(widget.vehicleId!);
         if (mounted) {
           _populateFromVehicle(vehicle);
         }
@@ -115,15 +150,29 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
     }
 
     // 2. Load verified drivers for dropdown
-    setState(() => _isLoadingDrivers = true);
+    await _loadVerifiedDrivers();
+  }
+
+  Future<void> _loadVerifiedDrivers() async {
+    setState(() {
+      _isLoadingDrivers = true;
+      _driverLoadError = null;
+    });
+
     try {
-      final drivers = await (widget.driverApiService ?? DriverApiService())
-          .getVerifiedDrivers();
+      final drivers = await _driverApi.getVerifiedDrivers();
       if (mounted) {
         setState(() => _verifiedDrivers = drivers);
       }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _driverLoadError = e.userFriendlyMessage);
+      }
     } catch (_) {
-      // Driver list failed to load
+      if (mounted) {
+        setState(() =>
+            _driverLoadError = 'Unable to load verified drivers. Please try again.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoadingDrivers = false);
@@ -324,7 +373,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                               padding: const EdgeInsets.all(AppSpacing.md),
                               decoration: BoxDecoration(
                                 color: AppColors.dangerTint,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(AppRadius.input),
                                 border: Border.all(
                                   color: AppColors.danger.withValues(
                                     alpha: 0.3,
@@ -541,7 +590,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: AppColors.surface,
-                                      borderRadius: BorderRadius.circular(8),
+                                      borderRadius: BorderRadius.circular(AppRadius.input),
                                       border: Border.all(
                                         color: AppColors.border,
                                       ),
@@ -567,35 +616,8 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                                       ],
                                     ),
                                   ),
-                                ] else if (_isLoadingDrivers) ...[
-                                  const SkeletonBox(
-                                    width: double.infinity,
-                                    height: 48,
-                                  ),
                                 ] else ...[
-                                  _buildDropdownField<int?>(
-                                    fieldKey: const Key(
-                                      'vehicle-driver-dropdown',
-                                    ),
-                                    label: 'Assigned Driver',
-                                    value: _selectedDriverId,
-                                    errorText: _serverFieldErrors['driverId'],
-                                    items: [
-                                      const DropdownMenuItem<int?>(
-                                        value: null,
-                                        child: Text(
-                                          'None (Unassigned)',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      for (final driver in _verifiedDrivers)
-                                        _buildDriverDropdownItem(driver),
-                                    ],
-                                    onChanged: (val) {
-                                      setState(() => _selectedDriverId = val);
-                                    },
-                                  ),
+                                  _buildDriverSelection(),
                                 ],
                               ],
                             ),
@@ -879,33 +901,8 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                             message:
                                 'Driver assignment is unavailable while the vehicle is INACTIVE.',
                           )
-                        else if (_isLoadingDrivers)
-                          const SkeletonBox(
-                            width: double.infinity,
-                            height: AppSpacing.xl + AppSpacing.s16,
-                          )
                         else
-                          _buildDropdownField<int?>(
-                            fieldKey: const Key('vehicle-driver-dropdown'),
-                            label: 'Assigned Driver',
-                            value: _selectedDriverId,
-                            errorText: _serverFieldErrors['driverId'],
-                            items: [
-                              const DropdownMenuItem<int?>(
-                                value: null,
-                                child: Text(
-                                  'None (Unassigned)',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              for (final driver in _verifiedDrivers)
-                                _buildDriverDropdownItem(driver),
-                            ],
-                            onChanged: (val) {
-                              setState(() => _selectedDriverId = val);
-                            },
-                          ),
+                          _buildDriverSelection(),
                       ],
                     ),
                   ],
@@ -1264,6 +1261,105 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
               ? AppColors.textTertiary
               : AppColors.textPrimary,
         ),
+      ),
+    );
+  }
+
+  Widget _buildDriverSelection() {
+    if (_isLoadingDrivers) {
+      return const SkeletonBox(
+        key: Key('vehicle-driver-loading'),
+        width: double.infinity,
+        height: 48,
+      );
+    }
+
+    if (_driverLoadError != null) {
+      return _buildDriverLoadError();
+    }
+
+    if (_verifiedDrivers.isEmpty) {
+      return _buildNoVerifiedDrivers();
+    }
+
+    return _buildDropdownField<int?>(
+      fieldKey: const Key('vehicle-driver-dropdown'),
+      label: 'Assigned Driver',
+      value: _selectedDriverId,
+      errorText: _serverFieldErrors['driverId'],
+      items: [
+        const DropdownMenuItem<int?>(
+          value: null,
+          child: Text(
+            'None (Unassigned)',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        for (final driver in _verifiedDrivers)
+          _buildDriverDropdownItem(driver),
+      ],
+      onChanged: (val) {
+        setState(() => _selectedDriverId = val);
+      },
+    );
+  }
+
+  Widget _buildDriverLoadError() {
+    return Container(
+      key: const Key('vehicle-driver-load-error'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.dangerTint,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.danger),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              _driverLoadError!,
+              style: AppTextStyles.bodySmall.copyWith(color: AppColors.danger),
+            ),
+          ),
+          TextButton(
+            onPressed: _loadVerifiedDrivers,
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoVerifiedDrivers() {
+    return Container(
+      key: const Key('vehicle-driver-empty'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline,
+            size: 18,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'No verified drivers available. Verify a driver before assigning one.',
+              style: AppTextStyles.bodySmall.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/motion.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pager.dart';
@@ -36,11 +37,10 @@ class _AlertsScreenState extends State<AlertsScreen> {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open document: $e'),
-            backgroundColor: AppColors.danger,
-          ),
+        AppToast.error(
+          context,
+          'Could not open document: $e',
+          title: 'Document unavailable',
         );
       }
     }
