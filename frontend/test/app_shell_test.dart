@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'helpers/fake_alerts_provider.dart';
 import 'package:frontend/models/user.dart';
+import 'package:frontend/providers/alerts_provider.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/dashboard_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
@@ -11,11 +13,17 @@ import 'package:frontend/widgets/app_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-Widget createAppShellTestWidget({AuthProvider? authProvider, GoRouter? router}) {
+Widget createAppShellTestWidget({
+  AuthProvider? authProvider,
+  GoRouter? router,
+  AlertsProvider? alertsProvider,
+}) {
   final auth = authProvider ?? AuthProvider();
+  final alerts = alertsProvider ?? fakeAlertsProvider();
   return MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider.value(value: alerts),
       ChangeNotifierProvider(create: (_) => VehicleProvider()),
       ChangeNotifierProvider(create: (_) => DashboardProvider()),
     ],
@@ -28,91 +36,184 @@ Widget createAppShellTestWidget({AuthProvider? authProvider, GoRouter? router}) 
 
 void main() {
   group('AppShell Responsive Navigation', () {
-    testWidgets('renders desktop sidebar with role-based nav items and pending badge', (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'renders desktop sidebar with role-based nav items and pending badge',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final auth = AuthProvider();
-      auth.setSessionForTest(
-        token: 'test-token',
-        pendingDriversCount: 3,
-        user: const User(
-          id: 1,
-          fullName: 'Tony Stark',
-          email: 'tony@stark.com',
-          role: 'ADMIN',
-        ),
-      );
-      final router = AppRouter.createRouter(auth);
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'test-token',
+          pendingDriversCount: 3,
+          user: const User(
+            id: 1,
+            fullName: 'Tony Stark',
+            email: 'tony@stark.com',
+            role: 'ADMIN',
+          ),
+        );
+        final router = AppRouter.createRouter(auth);
 
-      router.go('/dashboard');
-      await tester.pumpWidget(createAppShellTestWidget(authProvider: auth, router: router));
-      await tester.pumpAndSettle();
+        router.go('/dashboard');
+        await tester.pumpWidget(
+          createAppShellTestWidget(
+            authProvider: auth,
+            router: router,
+            alertsProvider: fakeAlertsProvider(
+              expiringSoon: 4,
+              expired: 2,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Verify sidebar branding
-      expect(find.text('STARK VMS'), findsOneWidget);
+        // Verify sidebar branding
+        expect(find.text('STARK VMS'), findsOneWidget);
 
-      // Verify ADMIN nav items and pending badge
-      expect(find.text('Dashboard'), findsOneWidget);
-      expect(find.text('Vehicles'), findsOneWidget);
-      expect(find.text('Drivers'), findsOneWidget);
-      expect(find.text('Document alerts'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+        // Verify ADMIN nav items and badges
+        expect(find.text('Dashboard'), findsOneWidget);
+        expect(find.text('Vehicles'), findsOneWidget);
+        expect(find.text('Drivers'), findsOneWidget);
+        expect(find.text('Compliance alerts'), findsOneWidget);
+        expect(find.text('3'), findsOneWidget);
+        expect(find.byKey(const Key('4 expiring soon')), findsOneWidget);
+        expect(find.byKey(const Key('2 expired')), findsOneWidget);
 
-      // Verify top bar on desktop
-      expect(find.text('Fleet Dashboard'), findsWidgets);
-      expect(find.text('Register vehicle'), findsNothing);
+        // Verify top bar on desktop
+        expect(find.text('Fleet Dashboard'), findsWidgets);
+        expect(find.text('Register vehicle'), findsNothing);
 
-      // Navigate to Vehicles via sidebar
-      await tester.tap(find.text('Vehicles').first);
-      await tester.pumpAndSettle();
+        // Navigate to Vehicles via sidebar
+        await tester.tap(find.text('Vehicles').first);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Vehicles Directory'), findsWidgets);
-    });
+        expect(find.text('Vehicles Directory'), findsWidgets);
+      },
+    );
 
-    testWidgets('renders mobile drawer with hamburger toggle on compact screens', (tester) async {
-      tester.view.physicalSize = const Size(500, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'hides compliance badges when there are no alerts',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final auth = AuthProvider();
-      auth.setSessionForTest(
-        token: 'test-token',
-        user: const User(
-          id: 1,
-          fullName: 'Tony Stark',
-          email: 'tony@stark.com',
-          role: 'ADMIN',
-        ),
-      );
-      final router = AppRouter.createRouter(auth);
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'test-token',
+          user: const User(
+            id: 1,
+            fullName: 'Tony Stark',
+            email: 'tony@stark.com',
+            role: 'ADMIN',
+          ),
+        );
+        final router = AppRouter.createRouter(auth);
 
-      router.go('/dashboard');
-      await tester.pumpWidget(createAppShellTestWidget(authProvider: auth, router: router));
-      await tester.pumpAndSettle();
+        router.go('/dashboard');
+        await tester.pumpWidget(
+          createAppShellTestWidget(authProvider: auth, router: router),
+        );
+        await tester.pumpAndSettle();
 
-      // Desktop sidebar shouldn't be visible directly on screen
-      expect(find.text('STARK VMS'), findsNothing);
+        expect(find.text('Compliance alerts'), findsOneWidget);
+        expect(find.byKey(const Key('0 expiring soon')), findsNothing);
+        expect(find.byKey(const Key('0 expired')), findsNothing);
+      },
+    );
 
-      // Drawer toggle button (hamburger icon) should be visible in AppBar
-      final drawerFinder = find.byTooltip('Open navigation menu');
-      expect(drawerFinder, findsOneWidget);
+    testWidgets(
+      'shows compliance alerts with badges for a driver',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      // Open drawer
-      await tester.tap(drawerFinder);
-      await tester.pumpAndSettle();
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'test-token',
+          assignedVehicleId: 9,
+          user: const User(
+            id: 2,
+            fullName: 'Rahim Uddin',
+            email: 'rahim@stark.com',
+            role: 'DRIVER',
+          ),
+        );
+        final router = AppRouter.createRouter(auth);
 
-      // Sidebar contents should now be visible inside Drawer
-      expect(find.text('STARK VMS'), findsOneWidget);
-      expect(find.text('Vehicles'), findsOneWidget);
-      expect(find.text('Drivers'), findsOneWidget);
-      expect(find.text('Document alerts'), findsOneWidget);
-    });
+        router.go('/driver/profile');
+        await tester.pumpWidget(
+          createAppShellTestWidget(
+            authProvider: auth,
+            router: router,
+            alertsProvider: fakeAlertsProvider(
+              expiringSoon: 1,
+              expired: 3,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('My profile'), findsOneWidget);
+        expect(find.text('My vehicle'), findsOneWidget);
+        expect(find.text('Compliance alerts'), findsOneWidget);
+        expect(find.byKey(const Key('1 expiring soon')), findsOneWidget);
+        expect(find.byKey(const Key('3 expired')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders mobile drawer with hamburger toggle on compact screens',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'test-token',
+          user: const User(
+            id: 1,
+            fullName: 'Tony Stark',
+            email: 'tony@stark.com',
+            role: 'ADMIN',
+          ),
+        );
+        final router = AppRouter.createRouter(auth);
+
+        router.go('/dashboard');
+        await tester.pumpWidget(
+          createAppShellTestWidget(authProvider: auth, router: router),
+        );
+        await tester.pumpAndSettle();
+
+        // Desktop sidebar shouldn't be visible directly on screen
+        expect(find.text('STARK VMS'), findsNothing);
+
+        // Drawer toggle button (hamburger icon) should be visible in AppBar
+        final drawerFinder = find.byTooltip('Open navigation menu');
+        expect(drawerFinder, findsOneWidget);
+
+        // Open drawer
+        await tester.tap(drawerFinder);
+        await tester.pumpAndSettle();
+
+        // Sidebar contents should now be visible inside Drawer
+        expect(find.text('STARK VMS'), findsOneWidget);
+        expect(find.text('Vehicles'), findsOneWidget);
+        expect(find.text('Drivers'), findsOneWidget);
+        expect(find.text('Compliance alerts'), findsOneWidget);
+      },
+    );
   });
 
   group('AppShell gutter scrolling', () {
-    testWidgets('wheel events in the side gutters scroll the page', (tester) async {
+    testWidgets('wheel events in the side gutters scroll the page', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1920, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -145,7 +246,9 @@ void main() {
       expect(controller.offset, 240.0);
     });
 
-    testWidgets('wheel events in the right gutter scroll the page', (tester) async {
+    testWidgets('wheel events in the right gutter scroll the page', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1920, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -157,8 +260,9 @@ void main() {
         of: find.byType(_TallScrollPage),
         matching: find.byType(SingleChildScrollView),
       );
-      final controller =
-          ShellScrollController.maybeOf(tester.element(pageScrollable))!;
+      final controller = ShellScrollController.maybeOf(
+        tester.element(pageScrollable),
+      )!;
 
       // The centred content ends at ~1730px, so x=1850 is in the right gutter.
       await tester.sendEventToBinding(
@@ -172,8 +276,9 @@ void main() {
       expect(controller.offset, 240.0);
     });
 
-    testWidgets('page scrollbar reaches the right edge of the viewport',
-        (tester) async {
+    testWidgets('page scrollbar reaches the right edge of the viewport', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1920, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -186,8 +291,88 @@ void main() {
       expect(tester.getRect(scrollbar).right, 1920.0);
     });
 
-    testWidgets('gutter handler ignores wheel events over the content',
-        (tester) async {
+    testWidgets(
+      'navigating between shell pages does not attach the controller twice',
+      (tester) async {
+        tester.view.physicalSize = const Size(1920, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final auth = AuthProvider();
+        auth.setSessionForTest(
+          token: 'test-token',
+          user: const User(
+            id: 1,
+            fullName: 'Tony Stark',
+            email: 'admin@stark.com',
+            role: 'ADMIN',
+          ),
+        );
+        final router = GoRouter(
+          initialLocation: '/first',
+          routes: [
+            ShellRoute(
+              builder: (context, state, child) =>
+                  AppShell(currentLocation: state.uri.path, child: child),
+              routes: [
+                GoRoute(
+                  path: '/first',
+                  builder: (context, state) => const _TallScrollPage(),
+                ),
+                GoRoute(
+                  path: '/second',
+                  builder: (context, state) => const _TallScrollPage(),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider.value(value: fakeAlertsProvider()),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final initialController = ShellScrollController.maybeOf(
+          tester.element(
+            find
+                .descendant(
+                  of: find.byType(_TallScrollPage),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          ),
+        )!;
+        expect(initialController.positions, hasLength(1));
+
+        router.push('/second');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final currentController = ShellScrollController.maybeOf(
+          tester.element(
+            find
+                .descendant(
+                  of: find.byType(_TallScrollPage),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .last,
+          ),
+        )!;
+        expect(currentController.positions, hasLength(1));
+      },
+    );
+
+    testWidgets('gutter handler ignores wheel events over the content', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1920, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -199,8 +384,9 @@ void main() {
         of: find.byType(_TallScrollPage),
         matching: find.byType(SingleChildScrollView),
       );
-      final controller =
-          ShellScrollController.maybeOf(tester.element(scrollable))!;
+      final controller = ShellScrollController.maybeOf(
+        tester.element(scrollable),
+      )!;
       // x=900 is safely inside the centred content area.
       await tester.sendEventToBinding(
         const PointerScrollEvent(
@@ -270,10 +456,8 @@ Widget createGutterScrollTestWidget() {
     initialLocation: '/dashboard',
     routes: [
       ShellRoute(
-        builder: (context, state, child) => AppShell(
-          currentLocation: '/dashboard',
-          child: child,
-        ),
+        builder: (context, state, child) =>
+            AppShell(currentLocation: '/dashboard', child: child),
         routes: [
           GoRoute(
             path: '/dashboard',
@@ -284,8 +468,11 @@ Widget createGutterScrollTestWidget() {
     ],
   );
 
-  return ChangeNotifierProvider<AuthProvider>.value(
-    value: auth,
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      ChangeNotifierProvider.value(value: fakeAlertsProvider()),
+    ],
     child: MaterialApp.router(routerConfig: router),
   );
 }
@@ -306,10 +493,8 @@ Widget createHeaderTestWidget(String location) {
     initialLocation: location,
     routes: [
       ShellRoute(
-        builder: (context, state, child) => AppShell(
-          currentLocation: location,
-          child: child,
-        ),
+        builder: (context, state, child) =>
+            AppShell(currentLocation: location, child: child),
         routes: [
           GoRoute(
             path: location,
@@ -320,8 +505,11 @@ Widget createHeaderTestWidget(String location) {
     ],
   );
 
-  return ChangeNotifierProvider<AuthProvider>.value(
-    value: auth,
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      ChangeNotifierProvider.value(value: fakeAlertsProvider()),
+    ],
     child: MaterialApp.router(routerConfig: router),
   );
 }

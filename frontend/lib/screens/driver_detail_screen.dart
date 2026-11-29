@@ -17,6 +17,7 @@ import '../widgets/app_shell.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/document_link_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/info_tile.dart';
 import '../widgets/section_card.dart';
@@ -45,7 +46,8 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
     super.initState();
     final auth = context.read<AuthProvider>();
     _provider = DriverAdminProvider(
-      apiService: widget.apiService ??
+      apiService:
+          widget.apiService ??
           DriverApiService(
             tokenGetter: () => auth.token,
             onUnauthorized: () => auth.handleSessionExpired(),
@@ -106,8 +108,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                           onChanged: (_) => setDialogState(() {}),
                           decoration: const InputDecoration(
                             labelText: 'Rejection reason',
-                            hintText:
-                                'e.g. License photo is unreadable or expiration mismatch',
+                            hintText: 'e.g. License photo is unreadable or expiration mismatch',
                           ),
                           validator: (val) {
                             final text = val?.trim() ?? '';
@@ -184,19 +185,16 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
         );
         context.go('/drivers');
       } else if (_provider.actionError != null && mounted) {
-        AppToast.error(
-          context,
-          _provider.actionError!,
-          title: 'Action failed',
-        );
+        AppToast.error(context, _provider.actionError!, title: 'Action failed');
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pagePadding =
-        MediaQuery.sizeOf(context).width < 600 ? AppSpacing.s24 : AppSpacing.xxl;
+    final pagePadding = MediaQuery.sizeOf(context).width < 600
+        ? AppSpacing.s24
+        : AppSpacing.xxl;
 
     return ChangeNotifierProvider.value(
       value: _provider,
@@ -286,8 +284,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
 
                   SectionCard(
                     title: 'Verification timeline',
-                    helperText:
-                        'Review state supplied by the driver record.',
+                    helperText: 'Review state supplied by the driver record.',
                     icon: Icons.verified_user_outlined,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -317,10 +314,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                           label: 'User ID',
                           value: driver.userId?.toString() ?? '—',
                         ),
-                        InfoTile(
-                          label: 'Full Name',
-                          value: driver.fullName,
-                        ),
+                        InfoTile(label: 'Full Name', value: driver.fullName),
                         InfoTile(label: 'Phone', value: driver.phone ?? '—'),
                         InfoTile(label: 'Email', value: driver.email ?? '—'),
                         InfoTile(
@@ -339,9 +333,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                           label: 'License Expiry',
                           value: driver.licenseExpiryDate ?? '—',
                           trailing: driver.licenseExpiryStatus != null
-                              ? ExpiryBadge(
-                                  status: driver.licenseExpiryStatus!,
-                                )
+                              ? ExpiryBadge(status: driver.licenseExpiryStatus!)
                               : null,
                         ),
                         InfoTile(
@@ -370,8 +362,66 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                   const SizedBox(height: AppSpacing.s20),
 
                   SectionCard(
+                    title: 'Driving license document',
+                    helperText:
+                        'Uploaded proof used to review this driver record.',
+                    icon: Icons.description_outlined,
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpacing.s16),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(AppRadius.input),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.description_outlined,
+                            color: AppColors.primary,
+                            size: AppSpacing.s24,
+                          ),
+                          const SizedBox(width: AppSpacing.s12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driver.licenseDocumentFileName ??
+                                      'No document uploaded',
+                                  style: AppTextStyles.body.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  driver.licenseDocumentContentType ??
+                                      'No file type recorded',
+                                  style: AppTextStyles.label.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (driver.licenseDocumentUrl != null &&
+                              driver.licenseDocumentUrl!.isNotEmpty)
+                            DocumentLinkButton(
+                              url: driver.licenseDocumentUrl,
+                              buttonKey: const Key(
+                                'driver-detail-license-document-open',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s20),
+
+                  SectionCard(
                     title: 'Assigned vehicle',
-                    helperText: 'Fleet vehicle currently operated by this driver.',
+                    helperText:
+                        'Fleet vehicle currently operated by this driver.',
                     icon: Icons.directions_car_filled,
                     trailing: assigned != null
                         ? FilledButton.icon(
@@ -392,8 +442,9 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                     child: assigned != null
                         ? _AssignedVehicleCard(vehicle: assigned)
                         : Padding(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: AppSpacing.s8),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.s8,
+                            ),
                             child: Text(
                               'No vehicle is currently assigned to this driver.',
                               style: AppTextStyles.bodySmall,
@@ -424,7 +475,10 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
               )
             : OutlinedButton.icon(
                 onPressed: () => context.go('/drivers'),
-                icon: const Icon(Icons.arrow_back_rounded, size: AppSpacing.s20),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  size: AppSpacing.s20,
+                ),
                 label: const Text('Back to drivers'),
               );
 
@@ -498,10 +552,9 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
               ),
               const SizedBox(height: AppSpacing.s12),
               Text(
-                [
-                  driver.phone,
-                  driver.email,
-                ].where((value) => value != null && value.isNotEmpty).join('  •  '),
+                [driver.phone, driver.email]
+                    .where((value) => value != null && value.isNotEmpty)
+                    .join('  •  '),
                 style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.onDarkSubtle,
                 ),
@@ -523,9 +576,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               avatar,
-              SizedBox(
-                width: narrow ? AppSpacing.s16 : AppSpacing.s24,
-              ),
+              SizedBox(width: narrow ? AppSpacing.s16 : AppSpacing.s24),
               Expanded(child: identity),
             ],
           );
@@ -616,10 +667,7 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
           label: 'Verified',
           value: _formatTimestamp(driver.verifiedAt),
         ),
-        _MetaItem(
-          label: 'Reviewer',
-          value: driver.verifiedByName ?? '—',
-        ),
+        _MetaItem(label: 'Reviewer', value: driver.verifiedByName ?? '—'),
       ],
     );
   }
@@ -640,13 +688,17 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
           child: Wrap(
             spacing: AppSpacing.s12,
             runSpacing: AppSpacing.s12,
-            alignment:
-                compact ? WrapAlignment.start : WrapAlignment.spaceBetween,
+            alignment: compact
+                ? WrapAlignment.start
+                : WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               OutlinedButton.icon(
                 onPressed: () => context.go('/drivers'),
-                icon: const Icon(Icons.arrow_back_rounded, size: AppSpacing.s20),
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  size: AppSpacing.s20,
+                ),
                 label: Text(compact ? 'Back' : 'Back to Drivers'),
               ),
               Wrap(
@@ -676,16 +728,14 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
                       ),
                     ),
                   FilledButton.tonalIcon(
-                    onPressed: () =>
-                        context.go('/drivers/${driver.id}/edit'),
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: AppSpacing.s20,
-                    ),
+                    onPressed: () => context.go('/drivers/${driver.id}/edit'),
+                    icon: const Icon(Icons.edit_outlined, size: AppSpacing.s20),
                     label: const Text('Edit Driver'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: isActionRunning ? null : () => _handleDelete(driver),
+                    onPressed: isActionRunning
+                        ? null
+                        : () => _handleDelete(driver),
                     icon: const Icon(
                       Icons.delete_outline_rounded,
                       size: AppSpacing.s20,
@@ -737,10 +787,7 @@ class _AssignedVehicleCard extends StatelessWidget {
         final details = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'CURRENTLY ASSIGNED',
-              style: AppTextStyles.label,
-            ),
+            Text('CURRENTLY ASSIGNED', style: AppTextStyles.label),
             const SizedBox(height: AppSpacing.s4),
             Text(
               vehicle.vehicleNumber,

@@ -11,8 +11,8 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 
 ### Roles
 - `ADMIN`: full access. Only admins create, update or delete vehicles, documents, maintenance records and drivers, and only admins verify drivers.
-- `USER`: read-only on vehicles, documents and maintenance; no dashboard or document alerts.
-- `DRIVER`: manages their own driver profile; read-only access to the one vehicle assigned to them (its details, documents and maintenance).
+- `USER`: read-only on vehicles, documents and maintenance; no dashboard or alerts.
+- `DRIVER`: manages their own driver profile; read-only access to the one vehicle assigned to them (its details, documents and maintenance), and read-only compliance alerts for their own license and that vehicle's documents.
 
 ### Permission matrix
 "assigned" means the vehicle currently assigned to the calling driver; any other vehicle returns 403 `ACCESS_DENIED`.
@@ -28,11 +28,12 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 | `GET /api/vehicles/{id}/maintenance` (list, one, summary) | yes | yes | assigned only |
 | `POST`, `PUT`, `DELETE` on `/api/vehicles/{id}/maintenance` | yes | no | no |
 | `GET /api/documents/alerts` | yes | no | no |
+| `GET /api/alerts`, `GET /api/alerts/counts` | yes | no | own license + assigned vehicle only |
 | `GET /api/dashboard/summary` | yes | no | no |
 | `GET /api/drivers/me`, `PUT /api/drivers/me` | no | no | yes |
 | `GET /api/drivers`, `GET /api/drivers/{id}`, `GET /api/drivers/verified` | yes | no | no |
 | `POST`, `PUT`, `DELETE` on `/api/drivers`, `POST .../verify`, `POST .../reject` | yes | no | no |
-| `POST /api/uploads/presign` | any purpose | no | `PROFILE_PICTURE` only |
+| `POST /api/uploads/presign` | any purpose | no | `PROFILE_PICTURE` and `LICENSE_DOCUMENT` only |
 
 Rules:
 - Missing, invalid or expired token: **401**. Valid token but not allowed (role or ownership): **403** `ACCESS_DENIED`. Both use the standard error shape below (never Spring's default HTML or empty body).
@@ -150,6 +151,7 @@ Rules per `purpose`:
 | Purpose | Allowed types | Max size | Who |
 |---|---|---|---|
 | `PROFILE_PICTURE` | `image/jpeg`, `image/png` | 2 MB | ADMIN, DRIVER |
+| `LICENSE_DOCUMENT` | `application/pdf`, `image/jpeg`, `image/png` | 5 MB | ADMIN, DRIVER |
 | `VEHICLE_DOCUMENT` | `application/pdf`, `image/jpeg`, `image/png` | 5 MB | ADMIN |
 
 - **200**
@@ -244,7 +246,7 @@ When a vehicle has an assigned driver, the `driver` object in every vehicle resp
 | `licenseExpiryStatus` | string | read-only: `VALID`, `EXPIRING_SOON`, `EXPIRED`, `NO_EXPIRY` |
 | `verificationStatus` | string | read-only: `INCOMPLETE`, `PENDING`, `VERIFIED`, `REJECTED` |
 
-`licenseNumber`, `dateOfBirth` and `address` are included only for an ADMIN or for the DRIVER assigned to that vehicle. For other callers they are omitted. The vehicle details UI must not recompute `licenseExpiryStatus`; it uses the value from the API.
+`licenseNumber`, `dateOfBirth` and `address` are included only for an ADMIN or for the DRIVER assigned to that vehicle. For other callers they are omitted. The license document fields (`licenseDocumentUrl`, `licenseDocumentFileName`, `licenseDocumentContentType`) are **never** included in the vehicle driver summary for anyone. The vehicle details UI must not recompute `licenseExpiryStatus`; it uses the value from the API.
 
 ### GET /api/vehicles/{id} — ADMIN, USER, DRIVER (assigned only)
 - **200** vehicle object (with the same driver summary as above), **401**, **403**, **404**
@@ -297,7 +299,7 @@ A driver is a profile, normally linked to a user account with role `DRIVER` (sel
 ### Verification lifecycle
 `INCOMPLETE` (registered as driver, profile not submitted) → driver submits → `PENDING` → admin verifies → `VERIFIED`, or admin rejects → `REJECTED` (with a reason) → driver edits and resubmits → `PENDING`.
 - A driver may edit all fields while `INCOMPLETE`, `PENDING` or `REJECTED`. Saving sets `PENDING`, sets `submittedAt`, and clears `rejectionReason`.
-- While `VERIFIED`, a driver may change only `phone`, `address` and the profile picture. Attempting to change anything else returns 409 `PROFILE_LOCKED`. Only an admin can change the locked fields.
+- While `VERIFIED`, a driver may change only `phone`, `address` and the profile picture. Attempting to change anything else (including the license number, license expiry date or the license document) returns 409 `PROFILE_LOCKED`. Only an admin can change the locked fields, for example to record a renewed license.
 - Only `VERIFIED` drivers can be assigned to vehicles. Rejecting a `VERIFIED` driver unassigns them.
 
 ### Driver object
@@ -314,6 +316,9 @@ A driver is a profile, normally linked to a user account with role `DRIVER` (sel
 | `licenseNumber` | `license_number` | string | required, max 50, trimmed, stored UPPERCASE, **unique** (case-insensitive) |
 | `licenseExpiryDate` | `license_expiry_date` | date | required |
 | `licenseExpiryStatus` | | string | read-only, computed |
+| `licenseDocumentUrl` | `license_document_url` | string or null | read-only; set via `licenseDocumentUploadId`; the driving license picture or PDF |
+| `licenseDocumentFileName` | `license_document_name` | string or null | read-only, sanitized original name |
+| `licenseDocumentContentType` | `license_document_content_type` | string or null | read-only: `application/pdf`, `image/jpeg` or `image/png` |
 | `profilePictureUrl` | `profile_picture_url` | string or null | read-only; set via `profilePictureUploadId` |
 | `verificationStatus` | `verification_status` | string | read-only: `INCOMPLETE`, `PENDING`, `VERIFIED`, `REJECTED` |
 | `rejectionReason` | `rejection_reason` | string or null | read-only |
@@ -322,16 +327,17 @@ A driver is a profile, normally linked to a user account with role `DRIVER` (sel
 | `assignedVehicle` | | object or null | read-only: `{ "id", "vehicleNumber", "brand", "model" }` |
 | `createdAt` / `updatedAt` | | string | read-only |
 
-Write body (driver and admin): `fullName`, `phone`, `dateOfBirth`, `address`, `licenseNumber`, `licenseExpiryDate`, `profilePictureUploadId`.
-- Every driver must have a profile picture. `profilePictureUploadId` (from `POST /api/uploads/presign` with purpose `PROFILE_PICTURE`) is **required** when the driver has no picture yet, and optional afterwards (omit it to keep the current picture). Replacing a picture deletes the old file from storage, best effort.
+Write body (driver and admin): `fullName`, `phone`, `dateOfBirth`, `address`, `licenseNumber`, `licenseExpiryDate`, `profilePictureUploadId`, `licenseDocumentUploadId`.
+- Every driver must have a profile picture and a driving license document. `profilePictureUploadId` (purpose `PROFILE_PICTURE`) and `licenseDocumentUploadId` (purpose `LICENSE_DOCUMENT`), both from `POST /api/uploads/presign`, are **required** when the driver does not have that file yet, and optional afterwards (omit to keep the current file). Replacing a file deletes the old one from storage, best effort.
+- The license document fields are returned only to an ADMIN and to the driver themselves (through `GET /api/drivers/me` and the admin driver endpoints). They are never included in the vehicle driver summary, in `GET /api/drivers/verified`, or in any response to a USER.
 
 ### GET /api/drivers/me — DRIVER
 - **200** own driver profile, **401**, **403** (not a driver)
 
 ### PUT /api/drivers/me — DRIVER
-Complete or update the own profile. All write-body fields are required except `profilePictureUploadId` when a picture already exists. `email` cannot be changed.
+Complete or update the own profile. All write-body fields are required except the two upload ids when that file already exists. `email` cannot be changed.
 - **200** driver object (status `PENDING` unless the driver was `VERIFIED`, see lifecycle)
-- **400** validation error (including missing picture, under 18, or `UPLOAD_INVALID`)
+- **400** validation error (including missing profile picture, missing license document, under 18, or `UPLOAD_INVALID`)
 - **401**, **403**
 - **409** `DUPLICATE_LICENSE_NUMBER`, `PROFILE_LOCKED`
 
@@ -341,7 +347,7 @@ Sortable: `fullName`, `licenseExpiryDate`, `verificationStatus`, `submittedAt`, 
 - **200**, **400**, **401**, **403**
 
 ### GET /api/drivers/{id} — ADMIN
-- **200**, **401**, **403**, **404**
+- **200** (includes the license document fields so the admin can review them), **401**, **403**, **404**
 
 ### GET /api/drivers/verified — ADMIN
 Compact list for the vehicle form dropdown: all `VERIFIED` drivers, sorted by `fullName`, capped at 500.
@@ -362,11 +368,11 @@ Compact list for the vehicle form dropdown: all `VERIFIED` drivers, sorted by `f
 The UI disables drivers assigned to a different vehicle and shows an "expired license" hint; the backend still enforces the rules.
 
 ### POST /api/drivers — ADMIN
-Create a driver profile with no login account. Same body as above; `profilePictureUploadId` required. The profile is created `VERIFIED` (`verifiedBy` = the admin).
+Create a driver profile with no login account. Same body as above; `profilePictureUploadId` and `licenseDocumentUploadId` required. The profile is created `VERIFIED` (`verifiedBy` = the admin).
 - **201** (`Location` header), **400**, **401**, **403**, **409** `DUPLICATE_LICENSE_NUMBER`
 
 ### PUT /api/drivers/{id} — ADMIN
-Full update of any profile, including locked fields. Does not change `verificationStatus`.
+Full update of any profile, including locked fields and the license document. Does not change `verificationStatus`.
 - **200**, **400**, **401**, **403**, **404**, **409** `DUPLICATE_LICENSE_NUMBER` (only when used by a different driver)
 
 ### POST /api/drivers/{id}/verify — ADMIN
@@ -382,7 +388,7 @@ Only when status is `PENDING`.
 - **200** driver object (`REJECTED`), **400**, **401**, **403**, **404**, **409** `INVALID_STATE`
 
 ### DELETE /api/drivers/{id} — ADMIN
-Deletes the profile, the linked user account (if any), and the profile picture file (best effort).
+Deletes the profile, the linked user account (if any), and the profile picture and license document files (best effort).
 - **204**, **401**, **403**, **404**
 - **409** `DRIVER_ASSIGNED` (remove the driver from the vehicle first)
 
@@ -446,9 +452,59 @@ Deletes the row and attempts to delete the stored file; a storage failure is log
 
 ### GET /api/documents/alerts (paged) — ADMIN
 Query params: `status` (`EXPIRED` or `EXPIRING_SOON`, required), `page`, `size`. Sorted by `expiryDate` ascending.
-- **200** paged document objects, **400**, **401**, **403**
+- **200** paged document objects, **400**, **401**, **403**. This document-only endpoint is retained for Assignment 1 compatibility.
+
+### GET /api/alerts (paged) — ADMIN, DRIVER (scoped)
+Unified compliance alerts for vehicle documents **and** driver licenses. Both kinds use the expiry rules and warning window from "Expiry status" above.
+
+An ADMIN sees all alerts. A DRIVER sees only their own `DRIVER_LICENSE` alert and `DOCUMENT` alerts for the vehicle currently assigned to them. A DRIVER without an assigned vehicle sees only their own license alert. Alerts for any other driver or vehicle are never returned and never counted.
+
+Query params:
+- `status` (`EXPIRED` or `EXPIRING_SOON`, required)
+- `type` (optional: `DOCUMENT`, `DRIVER_LICENSE`; omit for both)
+- `q` (optional; case-insensitive substring of the title, reference number or vehicle number)
+- `page`, `size`, `sort` (sortable fields: `expiryDate`, `type`; default `expiryDate,asc`)
+
+- **200** paged alert objects, **400**, **401**, **403**
+
+Alert object:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Stable composite id, e.g. `DOCUMENT-12` or `DRIVER_LICENSE-3` |
+| `type` | string | `DOCUMENT` or `DRIVER_LICENSE` |
+| `sourceId` | number | Document id or driver id |
+| `title` | string | Document number/file name, or driver full name |
+| `subtitle` | string or null | Document type, or license number |
+| `documentType` | string or null | Set for `DOCUMENT` alerts |
+| `driverId` | number or null | Set for `DRIVER_LICENSE` alerts |
+| `driverName` | string or null | Set for `DRIVER_LICENSE` alerts |
+| `licenseNumber` | string or null | Set for `DRIVER_LICENSE` alerts; returned to ADMIN and to the DRIVER for their own alert only |
+| `verificationStatus` | string or null | Set for `DRIVER_LICENSE` alerts |
+| `expiryDate` | date | Never null for an alert |
+| `expiryStatus` | string | `EXPIRED` or `EXPIRING_SOON`, computed by the server |
+| `vehicleId` / `vehicleNumber` | number/string or null | Vehicle for a document, or the driver's assigned vehicle |
+| `fileUrl` / `fileName` / `contentType` | string or null | Stored document or driving license file |
+| `fileSize` | number or null | Bytes; null for a driver license |
+| `createdAt` / `updatedAt` | string | Read-only |
+
+File keys, storage provider details and the UploadThing token are never returned.
+
+### GET /api/alerts/counts — ADMIN, DRIVER (scoped)
+Returns sidebar counts for the unified compliance alerts. Uses the same expiry rules and warning window as `GET /api/alerts`; counts both vehicle documents and driver licenses, with no search or type filter. A DRIVER's counts use the same ownership scope as `GET /api/alerts`.
+- **200** `{ "expiringSoon": 3, "expired": 1 }`
+- **401**, **403**
 
 ## Maintenance
+
+Maintenance records are the **service history** of a vehicle: a log of work that has already been done. They do not schedule future work.
+
+Rules:
+- Only an ADMIN creates, edits or deletes records. USER, and the DRIVER assigned to the vehicle, can read them.
+- Records never change the vehicle's `status` automatically, and the vehicle's status never blocks adding a record (records can be added for `ACTIVE`, `MAINTENANCE` and `INACTIVE` vehicles). The admin sets the status separately with `PATCH /api/vehicles/{id}/status` or the vehicle form.
+- `serviceDate` is the date the work was done, so it cannot be in the future.
+- An admin may edit a record to correct mistakes.
+- Deleting a vehicle deletes its records.
 
 ### Maintenance record object
 
@@ -467,7 +523,7 @@ Query params: `status` (`EXPIRED` or `EXPIRING_SOON`, required), `page`, `size`.
 Costs use one implied currency (BDT).
 
 ### GET /api/vehicles/{vehicleId}/maintenance (paged, the history) — ADMIN, USER, DRIVER (assigned only)
-Query params: `maintenanceType`, `from`, `to` (inclusive service date range), `page`, `size`, `sort`.
+Query params: `maintenanceType`, `from`, `to` (inclusive service date range; `from` after `to` returns 400), `page`, `size`, `sort`.
 Sortable: `serviceDate`, `cost`, `maintenanceType`, `createdAt`. Default `serviceDate,desc`.
 - **200**, **400**, **401**, **403**, **404**
 
@@ -515,7 +571,7 @@ All numbers come from aggregate queries. `monthly` has exactly 6 entries (curren
 ```
 - `drivers.available` = VERIFIED, unexpired license, not assigned.
 - `recentMaintenance`: the 5 latest records by `serviceDate`. `expiringDocuments`: up to 5 documents that are `EXPIRED` or `EXPIRING_SOON`, soonest first.
-- **401**, **403** (DRIVER)
+- **401**, **403** (USER, DRIVER)
 
 ## Error shape (all errors, including 401 and 403)
 
@@ -529,7 +585,7 @@ All numbers come from aggregate queries. `monthly` has exactly 6 entries (curren
   "fieldErrors": { "driverId": "already assigned" }
 }
 ```
-- `code` is an optional machine-readable value. Codes: `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `TOKEN_EXPIRED`, `ACCESS_DENIED`, `INVALID_PAGE_PARAMS`, `INVALID_SORT`, `DUPLICATE_LICENSE_NUMBER`, `PROFILE_LOCKED`, `INVALID_STATE`, `DRIVER_ASSIGNED`, `DRIVER_ALREADY_ASSIGNED`, `DRIVER_NOT_VERIFIED`, `DRIVER_LICENSE_EXPIRED`, `VEHICLE_INACTIVE`, `DOCUMENT_ALREADY_EXISTS`, `UPLOAD_INVALID`, `UPLOAD_LIMIT`, `STORAGE_ERROR`.
+- `code` is an optional machine-readable value. Codes: `INVALID_CREDENTIALS`, `EMAIL_ALREADY_REGISTERED`, `TOKEN_EXPIRED`, `ACCESS_DENIED`, `INVALID_PAGE_PARAMS`, `INVALID_SORT`, `INVALID_STATUS`, `INVALID_ALERT_TYPE`, `DUPLICATE_LICENSE_NUMBER`, `PROFILE_LOCKED`, `INVALID_STATE`, `DRIVER_ASSIGNED`, `DRIVER_ALREADY_ASSIGNED`, `DRIVER_NOT_VERIFIED`, `DRIVER_LICENSE_EXPIRED`, `VEHICLE_INACTIVE`, `DOCUMENT_ALREADY_EXISTS`, `UPLOAD_INVALID`, `UPLOAD_LIMIT`, `STORAGE_ERROR`.
 - For 400, `fieldErrors` maps each invalid field to a message. For 404/409 it may be omitted.
 - Messages must never reveal passwords, tokens, storage keys, provider credentials, stack traces or SQL.
 
@@ -543,21 +599,22 @@ Allowed origins come from env var `CORS_ALLOWED_ORIGINS` (comma-separated). Allo
 
 ### RBAC and drivers
 1. Registering with the "I am a driver" box checked creates a DRIVER and lands on the driver profile form; unchecked creates a USER and lands on the vehicle list.
-2. A driver cannot submit the profile without a profile picture, date of birth (18+), address, phone and a unique license number; the picture uploads from Flutter and its URL is stored.
-3. After submission the driver sees "pending verification". The admin sees pending drivers, can open all their data, and verify or reject with a reason; a rejected driver sees the reason, can edit and resubmit.
-4. A verified driver can edit only phone, address and picture.
+2. A driver cannot submit the profile without a profile picture, a driving license document (PDF, JPEG or PNG), date of birth (18+), address, phone and a unique license number; both files upload from Flutter and their URLs are stored.
+3. After submission the driver sees "pending verification". The admin sees pending drivers, can open all their data including the license document, and verify or reject with a reason; a rejected driver sees the reason, can edit and resubmit.
+4. A verified driver can edit only phone, address and picture; changing the license number, license expiry or license document is rejected with `PROFILE_LOCKED`.
 5. USER and DRIVER cannot create, update or delete vehicles, documents or maintenance (403 from the API, controls hidden in the UI). A DRIVER can read only their assigned vehicle; any other vehicle returns 403.
 6. The admin's add/edit vehicle form has a driver dropdown of verified drivers plus "None"; assignment rule violations show clear messages.
 7. Deleting a user or driver revokes access immediately (the next request returns 401).
+8. The license document is visible only to the admin and the driver themselves: it never appears in vehicle responses, the verified-drivers dropdown, or any response to a USER.
 
 ### Assignment 2
 1. **Documents:** an admin uploads a PDF/JPEG/PNG (max 5 MB) from Flutter with a type and expiry date; the URL is saved and the file opens from the list. A second document of the same named type is rejected.
-2. **Expiry tracking:** each document and driver license shows an EXPIRED / EXPIRING_SOON / VALID badge; vehicle rows show counts; the alerts list works.
-3. **Maintenance:** an admin adds, edits and deletes records; invalid cost or a future date is rejected. USER and DRIVER (own vehicle) can read them.
+2. **Expiry tracking:** each document and driver license shows an EXPIRED / EXPIRING_SOON / VALID badge; vehicle rows show counts; the alerts list includes both expired and soon-expiring vehicle documents and driver licenses.
+3. **Maintenance:** an admin adds, edits and deletes records; invalid cost or a future date is rejected. USER and DRIVER (own vehicle) can read them. Adding a record does not change the vehicle's status.
 4. **History:** each vehicle has a paged history, newest first, with total cost and last service date.
 5. **Status:** admin changes status from the UI; `INACTIVE` clears the driver.
 6. **Search:** typing finds vehicles by vehicle number (and brand, model, company), case-insensitively, debounced.
 7. **Filtering, sorting, pagination:** handled by the server and reflected in the UI.
 8. **Driver management:** admin list with search and verification filter, view, verify, reject, create, edit, delete (blocked while assigned).
 9. **Assignment:** via the vehicle form dropdown; unverified drivers, expired licenses and drivers on another vehicle are rejected.
-10. **Dashboard:** real counts for vehicles, drivers (including pending verifications), documents and maintenance; no fake numbers.
+10. **Dashboard:** real counts for vehicles, drivers (including pending verifications), documents and maintenance; no fake numbers. ADMIN only.

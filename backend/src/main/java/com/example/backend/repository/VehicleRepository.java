@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -22,6 +23,9 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long>, JpaSpec
     boolean existsByDriverIdAndIdNot(Long driverId, Long id);
     Optional<Vehicle> findByDriverId(Long driverId);
     Optional<Vehicle> findByDriverUserId(Long userId);
+
+    @Query("SELECT v FROM Vehicle v WHERE v.driver.id IN :driverIds")
+    List<Vehicle> findAllByDriverIds(@Param("driverIds") List<Long> driverIds);
 
     @Override
     @EntityGraph(attributePaths = {"driver"})

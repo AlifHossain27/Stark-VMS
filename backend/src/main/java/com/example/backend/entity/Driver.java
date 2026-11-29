@@ -53,6 +53,18 @@ public class Driver {
     @Column(name = "profile_picture_key", length = 255)
     private String profilePictureKey;
 
+    @Column(name = "license_document_url", length = 500)
+    private String licenseDocumentUrl;
+
+    @Column(name = "license_document_key", length = 255)
+    private String licenseDocumentKey;
+
+    @Column(name = "license_document_name", length = 255)
+    private String licenseDocumentName;
+
+    @Column(name = "license_document_content_type", length = 100)
+    private String licenseDocumentContentType;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", nullable = false, length = 20)
     private VerificationStatus verificationStatus = VerificationStatus.INCOMPLETE;
@@ -185,6 +197,38 @@ public class Driver {
 
     public void setProfilePictureKey(String profilePictureKey) {
         this.profilePictureKey = profilePictureKey;
+    }
+
+    public String getLicenseDocumentUrl() {
+        return licenseDocumentUrl;
+    }
+
+    public void setLicenseDocumentUrl(String licenseDocumentUrl) {
+        this.licenseDocumentUrl = licenseDocumentUrl;
+    }
+
+    public String getLicenseDocumentKey() {
+        return licenseDocumentKey;
+    }
+
+    public void setLicenseDocumentKey(String licenseDocumentKey) {
+        this.licenseDocumentKey = licenseDocumentKey;
+    }
+
+    public String getLicenseDocumentName() {
+        return licenseDocumentName;
+    }
+
+    public void setLicenseDocumentName(String licenseDocumentName) {
+        this.licenseDocumentName = licenseDocumentName;
+    }
+
+    public String getLicenseDocumentContentType() {
+        return licenseDocumentContentType;
+    }
+
+    public void setLicenseDocumentContentType(String licenseDocumentContentType) {
+        this.licenseDocumentContentType = licenseDocumentContentType;
     }
 
     public VerificationStatus getVerificationStatus() {

@@ -92,13 +92,58 @@ class UploadPresignServiceTest {
     }
 
     @Test
+    void presign_driverLicenseDocument_shouldSucceed() {
+        when(userRepository.findByEmailIgnoreCase("driver@stark.com")).thenReturn(Optional.of(driverUser));
+        when(uploadTicketRepository.countByUserIdAndCreatedAtAfter(any(), any())).thenReturn(0L);
+        when(fileStorage.createPresignedUpload("license.pdf", 100000L, "application/pdf"))
+                .thenReturn(new PresignedUpload("https://upload.url", "licenseKey", "https://utfs.io/f/licenseKey", Instant.now().plusSeconds(900)));
+
+        PresignRequest request = new PresignRequest(UploadPurpose.LICENSE_DOCUMENT, "license.pdf", 100000L, "application/pdf");
+        PresignResponse response = presignService.presignUpload("driver@stark.com", request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.fileUrl()).isEqualTo("https://utfs.io/f/licenseKey");
+
+        ArgumentCaptor<UploadTicket> captor = ArgumentCaptor.forClass(UploadTicket.class);
+        verify(uploadTicketRepository).save(captor.capture());
+        assertThat(captor.getValue().getPurpose()).isEqualTo(UploadPurpose.LICENSE_DOCUMENT);
+    }
+
+    @Test
+    void presign_driverLicenseDocumentTooLarge_shouldThrowBadRequest() {
+        when(userRepository.findByEmailIgnoreCase("driver@stark.com")).thenReturn(Optional.of(driverUser));
+
+        PresignRequest request = new PresignRequest(
+                UploadPurpose.LICENSE_DOCUMENT,
+                "license.pdf",
+                6 * 1024 * 1024L,
+                "application/pdf"
+        );
+
+        assertThatThrownBy(() -> presignService.presignUpload("driver@stark.com", request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("maximum limit of 5 MB");
+    }
+
+    @Test
+    void presign_driverLicenseDocumentInvalidType_shouldThrowBadRequest() {
+        when(userRepository.findByEmailIgnoreCase("driver@stark.com")).thenReturn(Optional.of(driverUser));
+
+        PresignRequest request = new PresignRequest(UploadPurpose.LICENSE_DOCUMENT, "license.gif", 1000L, "image/gif");
+
+        assertThatThrownBy(() -> presignService.presignUpload("driver@stark.com", request))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Invalid content type for license document");
+    }
+
+    @Test
     void presign_driverVehicleDocument_shouldThrowAccessDenied() {
         when(userRepository.findByEmailIgnoreCase("driver@stark.com")).thenReturn(Optional.of(driverUser));
 
         PresignRequest request = new PresignRequest(UploadPurpose.VEHICLE_DOCUMENT, "doc.pdf", 100000L, "application/pdf");
         assertThatThrownBy(() -> presignService.presignUpload("driver@stark.com", request))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("Drivers are only allowed to upload profile pictures");
+                .hasMessageContaining("Drivers are only allowed to upload profile pictures and license documents");
     }
 
     @Test

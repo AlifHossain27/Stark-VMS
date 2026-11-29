@@ -27,10 +27,10 @@ import java.util.UUID;
 public class UploadPresignService {
 
     private static final long MAX_PROFILE_PICTURE_SIZE = 2 * 1024 * 1024L; // 2 MB
-    private static final long MAX_VEHICLE_DOCUMENT_SIZE = 5 * 1024 * 1024L; // 5 MB
+    private static final long MAX_DOCUMENT_SIZE = 5 * 1024 * 1024L; // 5 MB
 
     private static final Set<String> PROFILE_PICTURE_TYPES = Set.of("image/jpeg", "image/png");
-    private static final Set<String> VEHICLE_DOCUMENT_TYPES = Set.of("application/pdf", "image/jpeg", "image/png");
+    private static final Set<String> DOCUMENT_TYPES = Set.of("application/pdf", "image/jpeg", "image/png");
 
     private static final Map<String, Set<String>> ALLOWED_EXTENSIONS = Map.of(
             "image/jpeg", Set.of(".jpg", ".jpeg"),
@@ -106,8 +106,10 @@ public class UploadPresignService {
             throw new AccessDeniedException("Role USER is not allowed to presign uploads");
         }
 
-        if (role == Role.DRIVER && purpose != UploadPurpose.PROFILE_PICTURE) {
-            throw new AccessDeniedException("Drivers are only allowed to upload profile pictures");
+        if (role == Role.DRIVER
+                && purpose != UploadPurpose.PROFILE_PICTURE
+                && purpose != UploadPurpose.LICENSE_DOCUMENT) {
+            throw new AccessDeniedException("Drivers are only allowed to upload profile pictures and license documents");
         }
     }
 
@@ -129,18 +131,19 @@ public class UploadPresignService {
                         Map.of("fileSize", "maximum size is 2 MB")
                 );
             }
-        } else if (purpose == UploadPurpose.VEHICLE_DOCUMENT) {
-            if (!VEHICLE_DOCUMENT_TYPES.contains(normalizedType)) {
+        } else if (purpose == UploadPurpose.LICENSE_DOCUMENT || purpose == UploadPurpose.VEHICLE_DOCUMENT) {
+            String label = purpose == UploadPurpose.LICENSE_DOCUMENT ? "License document" : "Vehicle document";
+            if (!DOCUMENT_TYPES.contains(normalizedType)) {
                 throw new BadRequestException(
                         "VALIDATION_ERROR",
-                        "Invalid content type for vehicle document: allowed types are application/pdf, image/jpeg, image/png",
+                        "Invalid content type for " + label.toLowerCase() + ": allowed types are application/pdf, image/jpeg, image/png",
                         Map.of("contentType", "must be application/pdf, image/jpeg or image/png")
                 );
             }
-            if (fileSize > MAX_VEHICLE_DOCUMENT_SIZE) {
+            if (fileSize > MAX_DOCUMENT_SIZE) {
                 throw new BadRequestException(
                         "VALIDATION_ERROR",
-                        "Vehicle document size exceeds maximum limit of 5 MB",
+                        label + " size exceeds maximum limit of 5 MB",
                         Map.of("fileSize", "maximum size is 5 MB")
                 );
             }

@@ -18,7 +18,6 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pager.dart';
 import '../widgets/skeletons.dart';
-import '../widgets/vehicle_form_dialog.dart';
 
 class VehicleListScreen extends StatefulWidget {
   final bool showNavBar;
@@ -108,12 +107,16 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     }
   }
 
-  Future<void> _openVehicleForm([Vehicle? vehicle]) async {
+  void _openVehicleForm([Vehicle? vehicle]) {
     if (widget.onNavigateToForm != null) {
       widget.onNavigateToForm!(context, vehicle);
       return;
     }
-    await VehicleFormDialog.show(context, vehicle);
+    if (vehicle == null) {
+      context.go('/vehicles/new');
+      return;
+    }
+    context.go('/vehicles/${vehicle.id}/edit');
   }
 
   void _openVehicleDetail(Vehicle vehicle) {
@@ -551,10 +554,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                                     runSpacing: AppSpacing.sm,
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
-                                    children: [
-                                      vehicleTypeFilter,
-                                      ?resetAction,
-                                    ],
+                                    children: [vehicleTypeFilter, ?resetAction],
                                   );
                                 }
                                 return Row(
@@ -643,9 +643,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                           _searchController.clear();
                           vehicleProvider.resetFilters();
                         }
-                      : (isAdmin
-                            ? () => _openVehicleForm()
-                            : null),
+                      : (isAdmin ? () => _openVehicleForm() : null),
                 )
               else if (isDesktop)
                 _buildDesktopTable(vehicleProvider, isAdmin)
@@ -667,7 +665,8 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                     totalPages: vehicleProvider.pagedVehicles.totalPages,
                     first: vehicleProvider.pagedVehicles.first,
                     last: vehicleProvider.pagedVehicles.last,
-                    onPageChanged: (newPage) => vehicleProvider.setPage(newPage),
+                    onPageChanged: (newPage) =>
+                        vehicleProvider.setPage(newPage),
                     onSizeChanged: (newSize) =>
                         vehicleProvider.setPageSize(newSize),
                   ),
@@ -1013,8 +1012,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                                     SizedBox(width: AppSpacing.s8),
                                     Text(
                                       'Delete Vehicle',
-                                      style:
-                                          TextStyle(color: AppColors.danger),
+                                      style: TextStyle(color: AppColors.danger),
                                     ),
                                   ],
                                 ),

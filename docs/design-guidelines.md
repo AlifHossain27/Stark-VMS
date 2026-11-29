@@ -14,7 +14,8 @@ Single source of truth for the UI. Code uses tokens from `lib/theme/` only; neve
 | textSecondary | Charcoal 70% | #5B6670 | Secondary text, captions, table headers |
 | border | Light border | #E1E6EC | Dividers, card and input borders |
 | success | Green | #15803D | Success messages, ACTIVE status |
-| danger | Red | #D92D20 | Delete actions and errors ONLY |
+| danger | Red | #D92D20 | Delete actions, errors and EXPIRED compliance indicators |
+| warning | Amber | #B45309 | EXPIRING_SOON compliance indicators ONLY |
 
 Tints (e.g. primary at 10% for a badge background) may be derived from these tokens. No new hues.
 
@@ -34,6 +35,8 @@ Tints (e.g. primary at 10% for a badge background) may be derived from these tok
 | ACTIVE | success tint | success |
 | INACTIVE | neutral gray tint | textPrimary |
 | MAINTENANCE | primary tint | primary |
+| EXPIRING_SOON | warning tint | warning |
+| EXPIRED | surface (white) | danger |
 
 ## Role and verification badges
 | Value | Background | Text |
@@ -65,5 +68,5 @@ REJECTED is treated as an error state, so it may use danger. Warning (amber) sta
 - **Snackbars:** success uses success, failure uses danger.
 - Every screen handles loading, error and empty states in the same visual style.
 
-## Open question (Assignment 2)
-Expiring-soon document indicators may need a warning color. The palette has none. Decide before building that feature (proposal: one amber token used only for "expiring soon", with red for "expired").
+## Compliance alert indicators
+`EXPIRING_SOON` uses the reserved amber `warning` token; `EXPIRED` uses `danger`. Sidebar count badges use the status badge mapping above and are omitted entirely when a count is zero. The Compliance alerts navigation item is visible to ADMIN and DRIVER; USER does not see it.

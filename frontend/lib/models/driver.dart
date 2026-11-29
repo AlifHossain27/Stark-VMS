@@ -18,6 +18,9 @@ class Driver {
   final String? licenseNumber;
   final String? licenseExpiryDate;
   final String? licenseExpiryStatus;
+  final String? licenseDocumentUrl;
+  final String? licenseDocumentFileName;
+  final String? licenseDocumentContentType;
   final String? profilePictureUrl;
   final String verificationStatus;
   final String? rejectionReason;
@@ -39,6 +42,9 @@ class Driver {
     this.licenseNumber,
     this.licenseExpiryDate,
     this.licenseExpiryStatus,
+    this.licenseDocumentUrl,
+    this.licenseDocumentFileName,
+    this.licenseDocumentContentType,
     this.profilePictureUrl,
     required this.verificationStatus,
     this.rejectionReason,
@@ -67,6 +73,9 @@ class Driver {
       licenseNumber: json['licenseNumber'] as String?,
       licenseExpiryDate: json['licenseExpiryDate'] as String?,
       licenseExpiryStatus: json['licenseExpiryStatus'] as String?,
+      licenseDocumentUrl: json['licenseDocumentUrl'] as String?,
+      licenseDocumentFileName: json['licenseDocumentFileName'] as String?,
+      licenseDocumentContentType: json['licenseDocumentContentType'] as String?,
       profilePictureUrl: json['profilePictureUrl'] as String?,
       verificationStatus: json['verificationStatus'] as String? ?? 'INCOMPLETE',
       rejectionReason: json['rejectionReason'] as String?,

@@ -10,7 +10,9 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/motion.dart';
+import '../widgets/app_shell.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/document_link_button.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/upload_field.dart';
@@ -38,7 +40,10 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
   final _licenseExpiryController = TextEditingController();
 
   String? _uploadId;
+  String? _licenseUploadId;
   String? _existingPictureUrl;
+  String? _existingLicenseUrl;
+  String? _existingLicenseName;
   bool _initialized = false;
 
   @override
@@ -74,6 +79,8 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
     _licenseNumberController.text = driver.licenseNumber ?? '';
     _licenseExpiryController.text = driver.licenseExpiryDate ?? '';
     _existingPictureUrl = driver.profilePictureUrl;
+    _existingLicenseUrl = driver.licenseDocumentUrl;
+    _existingLicenseName = driver.licenseDocumentFileName;
   }
 
   @override
@@ -142,6 +149,16 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
       return;
     }
 
+    if (!widget.isEditing &&
+        (_licenseUploadId == null || _licenseUploadId!.isEmpty)) {
+      AppToast.error(
+        context,
+        'Please upload a driving license document for the new driver',
+        title: 'License document required',
+      );
+      return;
+    }
+
     final data = <String, dynamic>{
       'fullName': _fullNameController.text.trim(),
       'phone': _phoneController.text.trim(),
@@ -153,6 +170,8 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
         'email': _emailController.text.trim().toLowerCase(),
       if (_uploadId != null && _uploadId!.isNotEmpty)
         'profilePictureUploadId': _uploadId,
+      if (_licenseUploadId != null && _licenseUploadId!.isNotEmpty)
+        'licenseDocumentUploadId': _licenseUploadId,
     };
 
     if (widget.isEditing) {
@@ -192,10 +211,7 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
               children: [
                 const SkeletonCard(height: 320),
                 const SizedBox(height: AppSpacing.s16),
-                Text(
-                  'Loading driver record…',
-                  style: AppTextStyles.bodySmall,
-                ),
+                Text('Loading driver record…', style: AppTextStyles.bodySmall),
               ],
             ),
           ),
@@ -203,243 +219,286 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
       );
     }
 
-    final pagePadding =
-        MediaQuery.sizeOf(context).width < 600 ? AppSpacing.s24 : AppSpacing.xxl;
+    final pagePadding = MediaQuery.sizeOf(context).width < 600
+        ? AppSpacing.s24
+        : AppSpacing.xxl;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.all(pagePadding),
-                  child: AppEntrance(
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildHeader(),
-                          const SizedBox(height: AppSpacing.xl),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              key: const Key('driver-form-scroll-view'),
+              controller: ShellScrollController.maybeOf(context),
+              padding: EdgeInsets.symmetric(vertical: pagePadding),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 800),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pagePadding),
+                    child: AppEntrance(
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeader(),
+                            const SizedBox(height: AppSpacing.xl),
 
-                          if (provider.actionError != null) ...[
-                            _buildActionErrorBanner(provider.actionError!),
-                            const SizedBox(height: AppSpacing.lg),
-                          ],
+                            if (provider.actionError != null) ...[
+                              _buildActionErrorBanner(provider.actionError!),
+                              const SizedBox(height: AppSpacing.lg),
+                            ],
 
-                          SectionCard(
-                            title: 'Profile photo',
-                            helperText: widget.isEditing
-                                ? 'Upload a new photo to replace the current picture.'
-                                : 'A clear profile picture is required for new driver records.',
-                            icon: Icons.photo_camera_outlined,
-                            child: Center(
-                              child: UploadField(
-                                label: 'Driver Photo',
-                                purpose: UploadPurpose.profilePicture,
-                                isAvatar: true,
-                                initialFileUrl: _existingPictureUrl,
-                                onUploadSuccess: (uploadId, fileUrl) {
-                                  setState(() {
-                                    _uploadId = uploadId;
-                                    _existingPictureUrl = fileUrl;
-                                  });
-                                },
-                                onRemove: () {
-                                  setState(() => _uploadId = null);
-                                },
+                            SectionCard(
+                              title: 'Profile photo',
+                              helperText: widget.isEditing
+                                  ? 'Upload a new photo to replace the current picture.'
+                                  : 'A clear profile picture is required for new driver records.',
+                              icon: Icons.photo_camera_outlined,
+                              child: Center(
+                                child: UploadField(
+                                  label: 'Driver Photo',
+                                  purpose: UploadPurpose.profilePicture,
+                                  isAvatar: true,
+                                  initialFileUrl: _existingPictureUrl,
+                                  onUploadSuccess: (uploadId, fileUrl) {
+                                    setState(() {
+                                      _uploadId = uploadId;
+                                      _existingPictureUrl = fileUrl;
+                                    });
+                                  },
+                                  onRemove: () {
+                                    setState(() => _uploadId = null);
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
+                            const SizedBox(height: AppSpacing.xl),
 
-                          SectionCard(
-                            title: 'Personal information',
-                            helperText: 'Contact details and identity records.',
-                            icon: Icons.person_outline_rounded,
-                            child: _buildFieldGrid(
-                              fields: [
-                                _buildTextField(
-                                  controller: _fullNameController,
-                                  label: 'Full Name *',
-                                  hintText: 'e.g. John Doe',
-                                  errorText: provider.fieldErrors['fullName'],
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'Full name is required';
-                                    }
-                                    if (v.trim().length < 2 ||
-                                        v.trim().length > 100) {
-                                      return 'Must be between 2 and 100 characters';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                _buildTextField(
-                                  controller: _emailController,
-                                  label: 'Email (Optional)',
-                                  hintText: 'driver@example.com',
-                                  keyboardType: TextInputType.emailAddress,
-                                  errorText: provider.fieldErrors['email'],
-                                  validator: (v) {
-                                    if (v != null &&
-                                        v.trim().isNotEmpty &&
-                                        !v.contains('@')) {
-                                      return 'Please enter a valid email address';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                _buildTextField(
-                                  controller: _phoneController,
-                                  label: 'Phone Number *',
-                                  hintText: '+880 1712 345678',
-                                  keyboardType: TextInputType.phone,
-                                  errorText: provider.fieldErrors['phone'],
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'Phone number is required';
-                                    }
-                                    if (v.trim().length < 7 ||
-                                        v.trim().length > 20) {
-                                      return 'Phone must be between 7 and 20 characters';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                _buildDateField(
-                                  controller: _dobController,
-                                  label: 'Date of Birth (Must be 18+) *',
-                                  hintText: 'YYYY-MM-DD',
-                                  errorText:
-                                      provider.fieldErrors['dateOfBirth'],
-                                  onTap: () {
-                                    final now = DateTime.now();
-                                    final maxDate = DateTime(
-                                      now.year - 18,
-                                      now.month,
-                                      now.day,
-                                    );
-                                    _pickDate(
-                                      controller: _dobController,
-                                      initialDate: maxDate,
-                                      firstDate: DateTime(1940),
-                                      lastDate: maxDate,
-                                    );
-                                  },
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'Date of birth is required';
-                                    }
-                                    try {
-                                      final dob = DateTime.parse(v.trim());
+                            SectionCard(
+                              title: 'Personal information',
+                              helperText:
+                                  'Contact details and identity records.',
+                              icon: Icons.person_outline_rounded,
+                              child: _buildFieldGrid(
+                                fields: [
+                                  _buildTextField(
+                                    controller: _fullNameController,
+                                    label: 'Full Name *',
+                                    hintText: 'e.g. John Doe',
+                                    errorText: provider.fieldErrors['fullName'],
+                                    validator: (v) {
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'Full name is required';
+                                      }
+                                      if (v.trim().length < 2 ||
+                                          v.trim().length > 100) {
+                                        return 'Must be between 2 and 100 characters';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  _buildTextField(
+                                    controller: _emailController,
+                                    label: 'Email (Optional)',
+                                    hintText: 'driver@example.com',
+                                    keyboardType: TextInputType.emailAddress,
+                                    errorText: provider.fieldErrors['email'],
+                                    validator: (v) {
+                                      if (v != null &&
+                                          v.trim().isNotEmpty &&
+                                          !v.contains('@')) {
+                                        return 'Please enter a valid email address';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  _buildTextField(
+                                    controller: _phoneController,
+                                    label: 'Phone Number *',
+                                    hintText: '+880 1712 345678',
+                                    keyboardType: TextInputType.phone,
+                                    errorText: provider.fieldErrors['phone'],
+                                    validator: (v) {
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'Phone number is required';
+                                      }
+                                      if (v.trim().length < 7 ||
+                                          v.trim().length > 20) {
+                                        return 'Phone must be between 7 and 20 characters';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  _buildDateField(
+                                    controller: _dobController,
+                                    label: 'Date of Birth (Must be 18+) *',
+                                    hintText: 'YYYY-MM-DD',
+                                    errorText:
+                                        provider.fieldErrors['dateOfBirth'],
+                                    onTap: () {
                                       final now = DateTime.now();
-                                      final eighteenYearsAgo = DateTime(
+                                      final maxDate = DateTime(
                                         now.year - 18,
                                         now.month,
                                         now.day,
                                       );
-                                      if (dob.isAfter(eighteenYearsAgo)) {
-                                        return 'Driver must be at least 18 years old';
+                                      _pickDate(
+                                        controller: _dobController,
+                                        initialDate: maxDate,
+                                        firstDate: DateTime(1940),
+                                        lastDate: maxDate,
+                                      );
+                                    },
+                                    validator: (v) {
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'Date of birth is required';
                                       }
-                                    } catch (_) {
-                                      return 'Format must be YYYY-MM-DD';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                _buildTextField(
-                                  controller: _addressController,
-                                  label: 'Residential Address *',
-                                  hintText: 'House, Street, City',
-                                  maxLines: 2,
-                                  errorText: provider.fieldErrors['address'],
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'Address is required';
-                                    }
-                                    if (v.trim().length > 255) {
-                                      return 'Address cannot exceed 255 characters';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                              ],
+                                      try {
+                                        final dob = DateTime.parse(v.trim());
+                                        final now = DateTime.now();
+                                        final eighteenYearsAgo = DateTime(
+                                          now.year - 18,
+                                          now.month,
+                                          now.day,
+                                        );
+                                        if (dob.isAfter(eighteenYearsAgo)) {
+                                          return 'Driver must be at least 18 years old';
+                                        }
+                                      } catch (_) {
+                                        return 'Format must be YYYY-MM-DD';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  _buildTextField(
+                                    controller: _addressController,
+                                    label: 'Residential Address *',
+                                    hintText: 'House, Street, City',
+                                    maxLines: 2,
+                                    errorText: provider.fieldErrors['address'],
+                                    validator: (v) {
+                                      if (v == null || v.trim().isEmpty) {
+                                        return 'Address is required';
+                                      }
+                                      if (v.trim().length > 255) {
+                                        return 'Address cannot exceed 255 characters';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
+                            const SizedBox(height: AppSpacing.xl),
 
-                          SectionCard(
-                            title: 'Driving licence',
-                            helperText:
-                                'Official permit number and expiration date.',
-                            icon: Icons.credit_card_outlined,
-                            child: _buildFieldGrid(
-                              fields: [
-                                _buildTextField(
-                                  controller: _licenseNumberController,
-                                  label: 'License Number *',
-                                  hintText: 'e.g. DL-987654321',
-                                  textCapitalization:
-                                      TextCapitalization.characters,
-                                  errorText:
-                                      provider.fieldErrors['licenseNumber'],
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'License number is required';
-                                    }
-                                    if (v.trim().length > 50) {
-                                      return 'License number cannot exceed 50 characters';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                _buildDateField(
-                                  controller: _licenseExpiryController,
-                                  label: 'License Expiry Date *',
-                                  hintText: 'YYYY-MM-DD',
-                                  errorText:
-                                      provider.fieldErrors['licenseExpiryDate'],
-                                  onTap: () {
-                                    final now = DateTime.now();
-                                    _pickDate(
-                                      controller: _licenseExpiryController,
-                                      initialDate:
-                                          now.add(const Duration(days: 365)),
-                                      firstDate: DateTime(2000),
-                                      lastDate: DateTime(2050),
-                                    );
-                                  },
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return 'License expiry date is required';
-                                    }
-                                    try {
-                                      DateTime.parse(v.trim());
-                                    } catch (_) {
-                                      return 'Format must be YYYY-MM-DD';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                              ],
+                            SectionCard(
+                              title: 'Driving licence',
+                              helperText: 'Official permit details and a readable document.',
+                              icon: Icons.credit_card_outlined,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildFieldGrid(
+                                    fields: [
+                                      _buildTextField(
+                                        controller: _licenseNumberController,
+                                        label: 'License Number *',
+                                        hintText: 'e.g. DL-987654321',
+                                        textCapitalization:
+                                            TextCapitalization.characters,
+                                        errorText: provider
+                                            .fieldErrors['licenseNumber'],
+                                        validator: (v) {
+                                          if (v == null || v.trim().isEmpty) {
+                                            return 'License number is required';
+                                          }
+                                          if (v.trim().length > 50) {
+                                            return 'License number cannot exceed 50 characters';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                      _buildDateField(
+                                        controller: _licenseExpiryController,
+                                        label: 'License Expiry Date *',
+                                        hintText: 'YYYY-MM-DD',
+                                        errorText: provider
+                                            .fieldErrors['licenseExpiryDate'],
+                                        onTap: () {
+                                          final now = DateTime.now();
+                                          _pickDate(
+                                            controller:
+                                                _licenseExpiryController,
+                                            initialDate: now.add(
+                                              const Duration(days: 365),
+                                            ),
+                                            firstDate: DateTime(2000),
+                                            lastDate: DateTime(2050),
+                                          );
+                                        },
+                                        validator: (v) {
+                                          if (v == null || v.trim().isEmpty) {
+                                            return 'License expiry date is required';
+                                          }
+                                          try {
+                                            DateTime.parse(v.trim());
+                                          } catch (_) {
+                                            return 'Format must be YYYY-MM-DD';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.s16),
+                                  UploadField(
+                                    label: widget.isEditing
+                                        ? 'Driving license document (replace optional)'
+                                        : 'Driving license document (Required)',
+                                    purpose: UploadPurpose.licenseDocument,
+                                    initialFileUrl: _existingLicenseUrl,
+                                    initialFileName: _existingLicenseName,
+                                    showRemove: false,
+                                    errorText: provider
+                                        .fieldErrors['licenseDocumentUploadId'],
+                                    onUploadSuccess: (uploadId, fileUrl) {
+                                      setState(() {
+                                        _licenseUploadId = uploadId;
+                                        _existingLicenseUrl = fileUrl;
+                                      });
+                                    },
+                                    onOpen:
+                                        _existingLicenseUrl != null &&
+                                            _existingLicenseUrl!.isNotEmpty
+                                        ? () => DocumentLinkButton.open(
+                                            context,
+                                            _existingLicenseUrl,
+                                          )
+                                        : null,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xxl * 2),
-                        ],
+                            const SizedBox(height: AppSpacing.xxl * 2),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-
-              _buildActionBar(provider.isActionRunning, pagePadding),
-            ],
+            ),
           ),
-        ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: _buildActionBar(provider.isActionRunning, pagePadding),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -463,10 +522,7 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
           final narrow = constraints.maxWidth < 560;
           final backButton = IconButton(
             onPressed: _handleBack,
-            icon: const Icon(
-              Icons.arrow_back_rounded,
-              color: AppColors.white,
-            ),
+            icon: const Icon(Icons.arrow_back_rounded, color: AppColors.white),
             tooltip: 'Back',
           );
 
@@ -539,10 +595,7 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.s16),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: modeChip,
-                ),
+                Align(alignment: Alignment.centerLeft, child: modeChip),
               ],
             );
           }
@@ -606,7 +659,8 @@ class _DriverFormScreenState extends State<DriverFormScreen> {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final field in fields) SizedBox(width: itemWidth, child: field),
+            for (final field in fields)
+              SizedBox(width: itemWidth, child: field),
           ],
         );
       },

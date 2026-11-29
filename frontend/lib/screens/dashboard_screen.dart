@@ -18,7 +18,6 @@ import '../widgets/kpi_tile.dart';
 import '../widgets/section_card.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/skeletons.dart';
-import '../widgets/vehicle_form_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -76,7 +75,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     final adminAction = isAdmin
                         ? ElevatedButton.icon(
                             key: const Key('dashboard-register-vehicle-button'),
-                            onPressed: () => VehicleFormDialog.show(context),
+                            onPressed: () => context.go('/vehicles/new'),
                             icon: const Icon(Icons.add, size: 18),
                             label: const Text('Register Vehicle'),
                             style: ElevatedButton.styleFrom(

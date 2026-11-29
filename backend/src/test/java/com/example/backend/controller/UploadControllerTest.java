@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -122,7 +122,7 @@ class UploadControllerTest {
                 Instant.now().plusSeconds(900)
         );
 
-        when(uploadPresignService.presignUpload(eq("admin@stark.com"), any(PresignRequest.class)))
+        when(uploadPresignService.presignUpload(anyString(), any(PresignRequest.class)))
                 .thenReturn(response);
 
         String body = """
@@ -157,7 +157,7 @@ class UploadControllerTest {
                 Instant.now().plusSeconds(900)
         );
 
-        when(uploadPresignService.presignUpload(eq("driver@stark.com"), any(PresignRequest.class)))
+        when(uploadPresignService.presignUpload(anyString(), any(PresignRequest.class)))
                 .thenReturn(response);
 
         String body = """

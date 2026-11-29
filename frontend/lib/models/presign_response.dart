@@ -1,5 +1,6 @@
 class UploadPurpose {
   static const String profilePicture = 'PROFILE_PICTURE';
+  static const String licenseDocument = 'LICENSE_DOCUMENT';
   static const String vehicleDocument = 'VEHICLE_DOCUMENT';
 }
 

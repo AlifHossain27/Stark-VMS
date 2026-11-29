@@ -46,36 +46,48 @@ class VehicleDetailProvider extends ChangeNotifier {
     MaintenanceApiService? maintenanceService,
     AuthProvider? authProvider,
     http.Client? httpClient,
-  })  : _vehicleService = vehicleService ?? VehicleApiService(
-          client: httpClient,
-          tokenGetter: authProvider == null ? null : () => authProvider.token,
-          onUnauthorized: authProvider == null
-              ? null
-              : () => authProvider.handleSessionExpired(),
-          onSlowStateChanged: authProvider == null
-              ? null
-              : (slow) => authProvider.setServerWakingUp(slow),
-        ),
-        _documentService = documentService ?? DocumentApiService(
-          client: httpClient,
-          tokenGetter: authProvider == null ? null : () => authProvider.token,
-          onUnauthorized: authProvider == null
-              ? null
-              : () => authProvider.handleSessionExpired(),
-          onSlowStateChanged: authProvider == null
-              ? null
-              : (slow) => authProvider.setServerWakingUp(slow),
-        ),
-        _maintenanceService = maintenanceService ?? MaintenanceApiService(
-          client: httpClient,
-          tokenGetter: authProvider == null ? null : () => authProvider.token,
-          onUnauthorized: authProvider == null
-              ? null
-              : () => authProvider.handleSessionExpired(),
-          onSlowStateChanged: authProvider == null
-              ? null
-              : (slow) => authProvider.setServerWakingUp(slow),
-        );
+  }) : _vehicleService =
+           vehicleService ??
+           VehicleApiService(
+             client: httpClient,
+             tokenGetter: authProvider == null
+                 ? null
+                 : () => authProvider.token,
+             onUnauthorized: authProvider == null
+                 ? null
+                 : () => authProvider.handleSessionExpired(),
+             onSlowStateChanged: authProvider == null
+                 ? null
+                 : (slow) => authProvider.setServerWakingUp(slow),
+           ),
+       _documentService =
+           documentService ??
+           DocumentApiService(
+             client: httpClient,
+             tokenGetter: authProvider == null
+                 ? null
+                 : () => authProvider.token,
+             onUnauthorized: authProvider == null
+                 ? null
+                 : () => authProvider.handleSessionExpired(),
+             onSlowStateChanged: authProvider == null
+                 ? null
+                 : (slow) => authProvider.setServerWakingUp(slow),
+           ),
+       _maintenanceService =
+           maintenanceService ??
+           MaintenanceApiService(
+             client: httpClient,
+             tokenGetter: authProvider == null
+                 ? null
+                 : () => authProvider.token,
+             onUnauthorized: authProvider == null
+                 ? null
+                 : () => authProvider.handleSessionExpired(),
+             onSlowStateChanged: authProvider == null
+                 ? null
+                 : (slow) => authProvider.setServerWakingUp(slow),
+           );
 
   Vehicle? get vehicle => _vehicle;
   List<VehicleDocument> get documents => _documents;
@@ -187,19 +199,14 @@ class VehicleDetailProvider extends ChangeNotifier {
 
   Future<void> loadMaintenanceSummary(int vehicleId) async {
     try {
-      _maintenanceSummary =
-          await _maintenanceService.getSummary(vehicleId);
+      _maintenanceSummary = await _maintenanceService.getSummary(vehicleId);
       notifyListeners();
     } catch (_) {
       // Summary error is non-fatal
     }
   }
 
-  void setMaintenanceFilter({
-    String? type,
-    String? from,
-    String? to,
-  }) {
+  void setMaintenanceFilter({String? type, String? from, String? to}) {
     _maintenanceType = type;
     _fromDate = from;
     _toDate = to;
@@ -236,11 +243,42 @@ class VehicleDetailProvider extends ChangeNotifier {
   }
 
   // Document CRUD
+  Map<String, dynamic> _documentPayload({
+    required String documentType,
+    String? documentNumber,
+    String? issueDate,
+    String? expiryDate,
+    String? notes,
+    String? uploadId,
+  }) {
+    String? cleaned(String? value) {
+      final trimmed = value?.trim() ?? '';
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
+    final number = cleaned(documentNumber);
+    final issue = cleaned(issueDate);
+    final expiry = cleaned(expiryDate);
+    final documentNotes = cleaned(notes);
+    final upload = cleaned(uploadId);
+
+    return <String, dynamic>{
+      'documentType': documentType,
+      'documentNumber': ?number,
+      'issueDate': ?issue,
+      'expiryDate': ?expiry,
+      'notes': ?documentNotes,
+      'uploadId': ?upload,
+    };
+  }
+
   Future<bool> addDocument({
     required int vehicleId,
     required String documentType,
-    required String name,
+    String? documentNumber,
+    String? issueDate,
     String? expiryDate,
+    String? notes,
     required String uploadId,
   }) async {
     _isActionRunning = true;
@@ -249,13 +287,14 @@ class VehicleDetailProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final data = <String, dynamic>{
-        'documentType': documentType,
-        'name': name.trim(),
-        'uploadId': uploadId,
-        if (expiryDate != null && expiryDate.trim().isNotEmpty)
-          'expiryDate': expiryDate.trim(),
-      };
+      final data = _documentPayload(
+        documentType: documentType,
+        documentNumber: documentNumber,
+        issueDate: issueDate,
+        expiryDate: expiryDate,
+        notes: notes,
+        uploadId: uploadId,
+      );
       await _documentService.create(vehicleId, data);
       await loadDocuments(vehicleId);
       await loadVehicle(vehicleId); // Refresh document counts on vehicle
@@ -270,7 +309,7 @@ class VehicleDetailProvider extends ChangeNotifier {
       return false;
     } catch (e) {
       _isActionRunning = false;
-      _actionError = 'Failed to add document: $e';
+      _actionError = 'Failed to add document';
       notifyListeners();
       return false;
     }
@@ -280,8 +319,10 @@ class VehicleDetailProvider extends ChangeNotifier {
     required int vehicleId,
     required int documentId,
     required String documentType,
-    required String name,
+    String? documentNumber,
+    String? issueDate,
     String? expiryDate,
+    String? notes,
     String? uploadId,
   }) async {
     _isActionRunning = true;
@@ -290,14 +331,14 @@ class VehicleDetailProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final data = <String, dynamic>{
-        'documentType': documentType,
-        'name': name.trim(),
-        if (uploadId != null && uploadId.isNotEmpty) 'uploadId': uploadId,
-        'expiryDate': (expiryDate != null && expiryDate.trim().isNotEmpty)
-            ? expiryDate.trim()
-            : null,
-      };
+      final data = _documentPayload(
+        documentType: documentType,
+        documentNumber: documentNumber,
+        issueDate: issueDate,
+        expiryDate: expiryDate,
+        notes: notes,
+        uploadId: uploadId,
+      );
       await _documentService.update(vehicleId, documentId, data);
       await loadDocuments(vehicleId);
       await loadVehicle(vehicleId);
@@ -312,7 +353,7 @@ class VehicleDetailProvider extends ChangeNotifier {
       return false;
     } catch (e) {
       _isActionRunning = false;
-      _actionError = 'Failed to update document: $e';
+      _actionError = 'Failed to update document';
       notifyListeners();
       return false;
     }

@@ -79,8 +79,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasAnyRole("ADMIN", "USER", "DRIVER")
                         .requestMatchers("/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasRole("ADMIN")
 
-                        // Document alerts: ADMIN only
+                        // Legacy document alerts: ADMIN only
                         .requestMatchers(HttpMethod.GET, "/api/documents/alerts").hasRole("ADMIN")
+
+                        // Unified alerts: ADMIN sees all, DRIVER is scoped in the service
+                        .requestMatchers(HttpMethod.GET, "/api/alerts", "/api/alerts/counts").hasAnyRole("ADMIN", "DRIVER")
 
                         // Vehicle documents: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
                         .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/documents", "/api/vehicles/{vehicleId}/documents/**").hasAnyRole("ADMIN", "USER", "DRIVER")

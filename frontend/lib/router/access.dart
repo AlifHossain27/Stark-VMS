@@ -47,6 +47,7 @@ class AccessControl {
   AccessControl._();
 
   static final RegExp _vehicleDetailPattern = RegExp(r'^/vehicles/\d+$');
+  static final RegExp _vehicleEditPattern = RegExp(r'^/vehicles/\d+/edit$');
   static final RegExp _driverDetailPattern = RegExp(r'^/drivers/\d+$');
   static final RegExp _driverEditPattern = RegExp(r'^/drivers/\d+/edit$');
 
@@ -85,9 +86,12 @@ class AccessControl {
       return role == AppRole.driver;
     }
 
-    // ADMIN-only routes
-    if (path == '/dashboard' || path == '/alerts') {
+    // Dashboard is ADMIN-only; compliance alerts are ADMIN and DRIVER.
+    if (path == '/dashboard') {
       return role == AppRole.admin;
+    }
+    if (path == '/alerts') {
+      return role == AppRole.admin || role == AppRole.driver;
     }
 
     // Vehicle routes shared by ADMIN and USER
@@ -96,6 +100,10 @@ class AccessControl {
     }
 
     // ADMIN only routes
+    if (path == '/vehicles/new' || _vehicleEditPattern.hasMatch(path)) {
+      return role == AppRole.admin;
+    }
+
     if (path == '/drivers' ||
         path == '/drivers/new' ||
         _driverDetailPattern.hasMatch(path) ||
@@ -164,7 +172,7 @@ class AccessControl {
           ),
           NavItem(
             route: '/alerts',
-            label: 'Document alerts',
+            label: 'Compliance alerts',
             icon: Icons.notifications_active_outlined,
           ),
         ];
@@ -189,6 +197,11 @@ class AccessControl {
               label: 'My vehicle',
               icon: Icons.directions_car_outlined,
             ),
+          const NavItem(
+            route: '/alerts',
+            label: 'Compliance alerts',
+            icon: Icons.notifications_active_outlined,
+          ),
         ];
       case null:
         return const [];

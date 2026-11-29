@@ -15,6 +15,7 @@ import '../widgets/app_avatar.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/badges.dart';
+import '../widgets/document_link_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/info_tile.dart';
 import '../widgets/section_card.dart';
@@ -43,7 +44,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   final _licenseExpiryController = TextEditingController();
 
   String? _newProfilePictureUploadId;
+  String? _newLicenseDocumentUploadId;
   bool _isUploadingPicture = false;
+  bool _isUploadingLicenseDocument = false;
   bool _hasPopulatedControllers = false;
 
   @override
@@ -51,7 +54,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     super.initState();
     final auth = context.read<AuthProvider>();
     _provider = DriverProfileProvider(
-      apiService: widget.apiService ??
+      apiService:
+          widget.apiService ??
           DriverApiService(
             tokenGetter: () => auth.token,
             onUnauthorized: () => auth.handleSessionExpired(),
@@ -119,22 +123,35 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   Future<void> _submitForm(Driver driver) async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_isUploadingPicture) {
+    if (_isUploadingPicture || _isUploadingLicenseDocument) {
       AppToast.info(
         context,
-        'Please wait for photo upload to finish.',
+        'Please wait for the upload to finish.',
         title: 'Upload in progress',
       );
       return;
     }
 
     final hasExistingPic =
-        driver.profilePictureUrl != null && driver.profilePictureUrl!.isNotEmpty;
+        driver.profilePictureUrl != null &&
+        driver.profilePictureUrl!.isNotEmpty;
     if (!hasExistingPic && _newProfilePictureUploadId == null) {
       AppToast.error(
         context,
         'A profile picture is required to submit your profile.',
         title: 'Profile picture required',
+      );
+      return;
+    }
+
+    final hasExistingLicense =
+        driver.licenseDocumentUrl != null &&
+        driver.licenseDocumentUrl!.isNotEmpty;
+    if (!hasExistingLicense && _newLicenseDocumentUploadId == null) {
+      AppToast.error(
+        context,
+        'A driving license document is required to submit your profile.',
+        title: 'License document required',
       );
       return;
     }
@@ -151,9 +168,16 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     if (_newProfilePictureUploadId != null) {
       body['profilePictureUploadId'] = _newProfilePictureUploadId;
     }
+    if (_newLicenseDocumentUploadId != null) {
+      body['licenseDocumentUploadId'] = _newLicenseDocumentUploadId;
+    }
 
     final success = await _provider.updateProfile(body);
     if (success && mounted) {
+      setState(() {
+        _newProfilePictureUploadId = null;
+        _newLicenseDocumentUploadId = null;
+      });
       AppToast.success(
         context,
         'Profile submitted successfully!',
@@ -388,7 +412,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   children: [
                     Text(
                       'Waiting for Admin Verification',
-                      style: AppTextStyles.h3.copyWith(color: AppColors.primary),
+                      style: AppTextStyles.h3.copyWith(
+                        color: AppColors.primary,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.s4),
                     Text(
@@ -468,6 +494,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   );
                 },
               ),
+              const SizedBox(height: AppSpacing.s16),
+              _buildLicenseDocumentSummary(driver, locked: false),
             ],
           ),
         ),
@@ -569,8 +597,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           // Locked Fields + Editable Fields (Phone, Address, Photo)
           SectionCard(
             title: 'Personal & Contact Information',
-            helperText:
-                'Only phone, address, and profile picture can be changed while verified.',
+            helperText: 'Only phone, address, and profile picture can be changed while verified.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -659,8 +686,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                             keyboardType: TextInputType.phone,
                             decoration: InputDecoration(
                               labelText: 'Phone Number (Editable)',
-                              prefixIcon:
-                                  const Icon(Icons.phone_outlined, size: 20),
+                              prefixIcon: const Icon(
+                                Icons.phone_outlined,
+                                size: 20,
+                              ),
                               errorText: provider.fieldErrors['phone'],
                             ),
                             validator: (val) {
@@ -698,7 +727,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.icon(
-                    onPressed: provider.isSaving ? null : () => _submitForm(driver),
+                    onPressed: provider.isSaving
+                        ? null
+                        : () => _submitForm(driver),
                     icon: provider.isSaving
                         ? const SizedBox(
                             width: 16,
@@ -714,6 +745,14 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: AppSpacing.s20),
+          SectionCard(
+            title: 'Driving license document',
+            helperText:
+                'Locked while verified. Only an administrator can replace it.',
+            icon: Icons.description_outlined,
+            child: _buildLicenseDocumentSummary(driver, locked: true),
           ),
         ],
       ),
@@ -786,10 +825,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                       decoration: InputDecoration(
                         labelText: 'Date of Birth (Must be 18+)',
                         hintText: 'YYYY-MM-DD',
-                        prefixIcon: const Icon(
-                          Icons.cake_outlined,
-                          size: 20,
-                        ),
+                        prefixIcon: const Icon(Icons.cake_outlined, size: 20),
                         suffixIcon: const Icon(
                           Icons.calendar_today_rounded,
                           size: 18,
@@ -803,7 +839,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                         final parsed = DateTime.tryParse(val.trim());
                         if (parsed == null) return 'Enter a valid date';
                         final now = DateTime.now();
-                        final age = now.year -
+                        final age =
+                            now.year -
                             parsed.year -
                             ((now.month > parsed.month ||
                                     (now.month == parsed.month &&
@@ -822,8 +859,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                       decoration: InputDecoration(
                         labelText: 'Phone Number',
                         hintText: '+880 1700 000000',
-                        prefixIcon:
-                            const Icon(Icons.phone_outlined, size: 20),
+                        prefixIcon: const Icon(Icons.phone_outlined, size: 20),
                         errorText: provider.fieldErrors['phone'],
                       ),
                       validator: (val) {
@@ -880,78 +916,106 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           // 2. License Details Card
           SectionCard(
             title: 'Driver License Credentials',
-            helperText:
-                'Ensure your driving license number and expiration are exact.',
+            helperText: 'Ensure your license details and document are exact and readable.',
             icon: Icons.card_membership_rounded,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 600;
-                final licenseField = TextFormField(
-                  controller: _licenseNumberController,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(
-                    labelText: 'License Number',
-                    hintText: 'DL-12345678',
-                    prefixIcon: const Icon(
-                      Icons.credit_card_outlined,
-                      size: 20,
-                    ),
-                    errorText: provider.fieldErrors['licenseNumber'],
-                  ),
-                  validator: (val) {
-                    final text = val?.trim() ?? '';
-                    if (text.isEmpty) return 'License number is required';
-                    if (text.length > 50) return 'Maximum 50 characters';
-                    return null;
-                  },
-                );
-                final expiryField = TextFormField(
-                  controller: _licenseExpiryController,
-                  readOnly: true,
-                  onTap: () => _selectDate(
-                    context,
-                    _licenseExpiryController,
-                    isDateOfBirth: false,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'License Expiry Date',
-                    hintText: 'YYYY-MM-DD',
-                    prefixIcon: const Icon(
-                      Icons.event_available_outlined,
-                      size: 20,
-                    ),
-                    suffixIcon: const Icon(
-                      Icons.calendar_today_rounded,
-                      size: 18,
-                    ),
-                    errorText: provider.fieldErrors['licenseExpiryDate'],
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'License expiry date is required';
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 600;
+                    final licenseField = TextFormField(
+                      controller: _licenseNumberController,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        labelText: 'License Number',
+                        hintText: 'DL-12345678',
+                        prefixIcon: const Icon(
+                          Icons.credit_card_outlined,
+                          size: 20,
+                        ),
+                        errorText: provider.fieldErrors['licenseNumber'],
+                      ),
+                      validator: (val) {
+                        final text = val?.trim() ?? '';
+                        if (text.isEmpty) return 'License number is required';
+                        if (text.length > 50) return 'Maximum 50 characters';
+                        return null;
+                      },
+                    );
+                    final expiryField = TextFormField(
+                      controller: _licenseExpiryController,
+                      readOnly: true,
+                      onTap: () => _selectDate(
+                        context,
+                        _licenseExpiryController,
+                        isDateOfBirth: false,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'License Expiry Date',
+                        hintText: 'YYYY-MM-DD',
+                        prefixIcon: const Icon(
+                          Icons.event_available_outlined,
+                          size: 20,
+                        ),
+                        suffixIcon: const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 18,
+                        ),
+                        errorText: provider.fieldErrors['licenseExpiryDate'],
+                      ),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) {
+                          return 'License expiry date is required';
+                        }
+                        return null;
+                      },
+                    );
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          licenseField,
+                          const SizedBox(height: AppSpacing.s16),
+                          expiryField,
+                        ],
+                      );
                     }
-                    return null;
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: licenseField),
+                        const SizedBox(width: AppSpacing.s16),
+                        Expanded(child: expiryField),
+                      ],
+                    );
                   },
-                );
-                if (compact) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      licenseField,
-                      const SizedBox(height: AppSpacing.s16),
-                      expiryField,
-                    ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: licenseField),
-                    const SizedBox(width: AppSpacing.s16),
-                    Expanded(child: expiryField),
-                  ],
-                );
-              },
+                ),
+                const SizedBox(height: AppSpacing.s16),
+                UploadField(
+                  label: 'Driving license document (Required)',
+                  purpose: UploadPurpose.licenseDocument,
+                  initialFileUrl: driver.licenseDocumentUrl,
+                  initialFileName: driver.licenseDocumentFileName,
+                  showRemove: false,
+                  errorText: provider.fieldErrors['licenseDocumentUploadId'],
+                  onUploadingStateChanged: (uploading) =>
+                      setState(() => _isUploadingLicenseDocument = uploading),
+                  onUploaded: (result) {
+                    setState(() {
+                      _newLicenseDocumentUploadId = result?.uploadId;
+                    });
+                  },
+                  onOpen:
+                      driver.licenseDocumentUrl != null &&
+                          driver.licenseDocumentUrl!.isNotEmpty
+                      ? () => DocumentLinkButton.open(
+                          context,
+                          driver.licenseDocumentUrl,
+                        )
+                      : null,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.s20),
@@ -994,8 +1058,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 else
                   const SizedBox.shrink(),
                 FilledButton.icon(
-                  onPressed:
-                      provider.isSaving ? null : () => _submitForm(driver),
+                  onPressed: provider.isSaving
+                      ? null
+                      : () => _submitForm(driver),
                   icon: provider.isSaving
                       ? const SizedBox(
                           width: 16,
@@ -1011,6 +1076,64 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLicenseDocumentSummary(Driver driver, {required bool locked}) {
+    final hasDocument =
+        driver.licenseDocumentUrl != null &&
+        driver.licenseDocumentUrl!.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.s16),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasDocument
+                ? Icons.description_outlined
+                : Icons.upload_file_outlined,
+            color: hasDocument ? AppColors.primary : AppColors.textSecondary,
+            size: AppSpacing.s24,
+          ),
+          const SizedBox(width: AppSpacing.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasDocument
+                      ? (driver.licenseDocumentFileName ?? 'Driving license')
+                      : 'No license document uploaded',
+                  style: AppTextStyles.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  locked
+                      ? 'Locked while verified'
+                      : (driver.licenseDocumentContentType ??
+                            'PDF, JPEG, or PNG up to 5 MB'),
+                  style: AppTextStyles.label.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (hasDocument)
+            DocumentLinkButton(
+              url: driver.licenseDocumentUrl,
+              buttonKey: const Key('driver-license-document-open'),
+            ),
         ],
       ),
     );

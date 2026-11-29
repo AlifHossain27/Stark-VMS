@@ -35,16 +35,16 @@ void main() {
       (role: 'DRIVER', route: '/vehicles', expected: false),
       (role: 'DRIVER', route: '/vehicles/1', expected: false),
       (role: 'DRIVER', route: '/vehicles/1/edit', expected: false),
-      (role: 'DRIVER', route: '/alerts', expected: false),
+      (role: 'DRIVER', route: '/alerts', expected: true),
       (role: 'DRIVER', route: '/drivers', expected: false),
 
       // ADMIN role
       (role: 'ADMIN', route: '/', expected: true),
       (role: 'ADMIN', route: '/dashboard', expected: true),
       (role: 'ADMIN', route: '/vehicles', expected: true),
-      (role: 'ADMIN', route: '/vehicles/new', expected: false),
+      (role: 'ADMIN', route: '/vehicles/new', expected: true),
       (role: 'ADMIN', route: '/vehicles/12', expected: true),
-      (role: 'ADMIN', route: '/vehicles/12/edit', expected: false),
+      (role: 'ADMIN', route: '/vehicles/12/edit', expected: true),
       (role: 'ADMIN', route: '/alerts', expected: true),
       (role: 'ADMIN', route: '/drivers', expected: true),
       (role: 'ADMIN', route: '/drivers/new', expected: true),
@@ -83,7 +83,7 @@ void main() {
       expect(decision.deniedMessage, isNotNull);
     });
 
-    for (final route in const ['/dashboard', '/alerts']) {
+    for (final route in const ['/dashboard', '/alerts', '/vehicles/new']) {
       test('authenticated USER on $route redirects to /vehicles', () {
         final decision = AccessControl.evaluateRedirect(
           isAuthenticated: true,
@@ -114,7 +114,12 @@ void main() {
   group('AccessControl nav items', () {
     test('ADMIN has 4 items with pending badge on Drivers', () {
       final items = AccessControl.navItemsForRole('ADMIN');
-      expect(items.map((e) => e.route), ['/dashboard', '/vehicles', '/drivers', '/alerts']);
+      expect(items.map((e) => e.route), [
+        '/dashboard',
+        '/vehicles',
+        '/drivers',
+        '/alerts',
+      ]);
       expect(items.where((e) => e.showPendingBadge).single.route, '/drivers');
     });
 
@@ -123,12 +128,22 @@ void main() {
       expect(items.map((e) => e.route), ['/vehicles']);
     });
 
-    test('DRIVER has My profile only when unassigned, plus My vehicle when assigned', () {
-      final unassigned = AccessControl.navItemsForRole('DRIVER', hasAssignedVehicle: false);
-      expect(unassigned.map((e) => e.route), ['/driver/profile']);
+    test('DRIVER has alerts, plus My vehicle only when assigned', () {
+      final unassigned = AccessControl.navItemsForRole(
+        'DRIVER',
+        hasAssignedVehicle: false,
+      );
+      expect(unassigned.map((e) => e.route), ['/driver/profile', '/alerts']);
 
-      final assigned = AccessControl.navItemsForRole('DRIVER', hasAssignedVehicle: true);
-      expect(assigned.map((e) => e.route), ['/driver/profile', '/driver/vehicle']);
+      final assigned = AccessControl.navItemsForRole(
+        'DRIVER',
+        hasAssignedVehicle: true,
+      );
+      expect(assigned.map((e) => e.route), [
+        '/driver/profile',
+        '/driver/vehicle',
+        '/alerts',
+      ]);
     });
   });
 }

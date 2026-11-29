@@ -30,6 +30,15 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     Page<VehicleDocument> findByExpiryDateBetweenOrderByExpiryDateAsc(LocalDate start, LocalDate end, Pageable pageable);
 
     @Query("""
+        SELECT d FROM VehicleDocument d
+        LEFT JOIN FETCH d.vehicle
+        LEFT JOIN FETCH d.uploadedBy
+        WHERE d.id IN :ids
+        ORDER BY d.id ASC
+    """)
+    List<VehicleDocument> findAllWithRelationsByIdIn(@Param("ids") List<Long> ids);
+
+    @Query("""
         SELECT d.vehicle.id,
                SUM(CASE WHEN d.expiryDate < :today THEN 1L ELSE 0L END),
                SUM(CASE WHEN d.expiryDate >= :today AND d.expiryDate <= :threshold THEN 1L ELSE 0L END)

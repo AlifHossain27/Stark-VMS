@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'helpers/fake_alerts_provider.dart';
 import 'package:frontend/providers/auth_provider.dart';
 import 'package:frontend/providers/vehicle_provider.dart';
 import 'package:frontend/router/app_router.dart';
@@ -13,6 +14,7 @@ Widget createLandingTestWidget({AuthProvider? authProvider, GoRouter? router}) {
     providers: [
       ChangeNotifierProvider.value(value: auth),
       ChangeNotifierProvider(create: (_) => VehicleProvider()),
+      ChangeNotifierProvider.value(value: fakeAlertsProvider()),
     ],
     child: MaterialApp.router(
       theme: AppTheme.lightTheme,

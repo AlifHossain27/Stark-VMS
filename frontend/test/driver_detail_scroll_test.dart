@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'helpers/fake_alerts_provider.dart';
 import 'package:frontend/models/driver.dart';
 import 'package:frontend/models/driver_summary.dart';
 import 'package:frontend/providers/auth_provider.dart';
@@ -59,8 +60,11 @@ Widget _createTestWidget() {
     ],
   );
 
-  return ChangeNotifierProvider<AuthProvider>.value(
-    value: auth,
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      ChangeNotifierProvider.value(value: fakeAlertsProvider()),
+    ],
     child: MaterialApp.router(routerConfig: router),
   );
 }

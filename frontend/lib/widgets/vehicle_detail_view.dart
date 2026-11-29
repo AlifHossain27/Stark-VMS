@@ -29,7 +29,6 @@ import '../widgets/section_card.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/skeletons.dart';
 import '../widgets/upload_field.dart';
-import '../widgets/vehicle_form_dialog.dart';
 
 class VehicleDetailView extends StatefulWidget {
   final int vehicleId;
@@ -81,12 +80,16 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
 
   // Document SidePanel (Add / Edit)
   void _showDocumentSheet({VehicleDocument? doc}) {
+    // The panel is rendered in the root Navigator overlay, so route-level
+    // providers are not inherited. Pass the provider instance through.
+    final provider = context.read<VehicleDetailProvider>();
     SidePanel.show(
       context: context,
       title: doc != null ? 'Edit Document' : 'Upload Document',
       builder: (ctx) => _DocumentFormSheet(
         vehicleId: widget.vehicleId,
         existingDocument: doc,
+        provider: provider,
       ),
     );
   }
@@ -186,7 +189,9 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
         key: const Key('vehicle-detail-scroll-view'),
         controller: ShellScrollController.maybeOf(context),
         padding: EdgeInsets.all(
-          MediaQuery.sizeOf(context).width < 600 ? AppSpacing.s24 : AppSpacing.xxl,
+          MediaQuery.sizeOf(context).width < 600
+              ? AppSpacing.s24
+              : AppSpacing.xxl,
         ),
         child: AppEntrance(
           child: Column(
@@ -223,17 +228,8 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                       if (isAdmin)
                         FilledButton.icon(
                           key: const Key('vehicle-detail-edit-button'),
-                          onPressed: () async {
-                            final detailProvider =
-                                context.read<VehicleDetailProvider>();
-                            final saved = await VehicleFormDialog.show(
-                              context,
-                              vehicle,
-                            );
-                            if (saved == true) {
-                              await detailProvider.loadAll(widget.vehicleId);
-                            }
-                          },
+                          onPressed: () =>
+                              context.go('/vehicles/${vehicle.id}/edit'),
                           icon: const Icon(Icons.edit_outlined, size: 18),
                           label: Text(compact ? 'Edit' : 'Edit vehicle'),
                           style: compact
@@ -329,8 +325,9 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                     return TabBar(
                       controller: _tabController,
                       isScrollable: isScrollable,
-                      tabAlignment:
-                          isScrollable ? TabAlignment.start : TabAlignment.fill,
+                      tabAlignment: isScrollable
+                          ? TabAlignment.start
+                          : TabAlignment.fill,
                       labelColor: AppColors.primary,
                       unselectedLabelColor: AppColors.textSecondary,
                       indicatorColor: AppColors.primary,
@@ -534,8 +531,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           ),
           child: Row(
             children: [
-              const Icon(Icons.person_off_outlined,
-                  color: AppColors.textSecondary),
+              const Icon(
+                Icons.person_off_outlined,
+                color: AppColors.textSecondary,
+              ),
               const SizedBox(width: AppSpacing.s12),
               Expanded(
                 child: Text(
@@ -561,14 +560,14 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
             ? ExpiryBadge(status: driver.licenseExpiryStatus!)
             : null,
       ),
-      InfoTile(
-        label: 'Verification',
-        value: driver.verificationStatus ?? '—',
-      ),
+      InfoTile(label: 'Verification', value: driver.verificationStatus ?? '—'),
       if (driver.licenseNumber != null && driver.licenseNumber!.isNotEmpty)
         InfoTile(label: 'License Number', value: driver.licenseNumber!),
       if (driver.dateOfBirth != null)
-        InfoTile(label: 'Date of Birth', value: _formatDate(driver.dateOfBirth)),
+        InfoTile(
+          label: 'Date of Birth',
+          value: _formatDate(driver.dateOfBirth),
+        ),
       if (driver.address != null && driver.address!.isNotEmpty)
         InfoTile(label: 'Address', value: driver.address!),
     ];
@@ -663,8 +662,8 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
               color: doc.expiryStatus == 'EXPIRED'
                   ? AppColors.danger
                   : (doc.expiryStatus == 'EXPIRING_SOON'
-                      ? AppColors.warning
-                      : AppColors.textSecondary),
+                        ? AppColors.warning
+                        : AppColors.textSecondary),
             ),
           ),
           if (doc.issueDate != null && doc.issueDate!.isNotEmpty)
@@ -699,10 +698,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                doc.fileSizeFormatted,
-                style: AppTextStyles.bodySmall,
-              ),
+              Text(doc.fileSizeFormatted, style: AppTextStyles.bodySmall),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -713,6 +709,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                   ),
                   if (isAdmin) ...[
                     IconButton(
+                      key: Key('vehicle-document-edit-${doc.id}'),
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       tooltip: 'Edit document',
                       onPressed: () => _showDocumentSheet(doc: doc),
@@ -777,8 +774,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           EmptyState(
             icon: Icons.folder_open_outlined,
             title: 'No documents attached',
-            message:
-                'Registration papers, insurance certificates, and tax tokens can be stored here.',
+            message: 'Registration papers, insurance certificates, and tax tokens can be stored here.',
             actionLabel: isAdmin ? 'Upload Document' : null,
             onAction: isAdmin ? () => _showDocumentSheet() : null,
           )
@@ -890,14 +886,14 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
         const SizedBox(height: AppSpacing.md),
 
         // Maintenance Table or Empty State
-        if (provider.isLoadingMaintenance && provider.maintenanceRecords.isEmpty)
+        if (provider.isLoadingMaintenance &&
+            provider.maintenanceRecords.isEmpty)
           const SkeletonTableRows(rows: 5)
         else if (provider.maintenanceRecords.isEmpty)
           EmptyState(
             icon: Icons.car_repair_outlined,
             title: 'No maintenance records found',
-            message:
-                'Regular service, oil changes, tire rotations and repairs will appear here.',
+            message: 'Regular service, oil changes, tire rotations and repairs will appear here.',
             actionLabel: isAdmin ? 'Log First Service' : null,
             onAction: isAdmin ? () => _showMaintenanceSheet() : null,
           )
@@ -925,8 +921,9 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                     TableRow(
                       decoration: const BoxDecoration(
                         color: AppColors.surface,
-                        border:
-                            Border(bottom: BorderSide(color: AppColors.border)),
+                        border: Border(
+                          bottom: BorderSide(color: AppColors.border),
+                        ),
                       ),
                       children: [
                         _buildHeaderCell('DATE'),
@@ -941,18 +938,23 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                       TableRow(
                         decoration: const BoxDecoration(
                           border: Border(
-                              bottom: BorderSide(color: AppColors.border)),
+                            bottom: BorderSide(color: AppColors.border),
+                          ),
                         ),
                         children: [
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Text(rec.serviceDate,
-                                style: AppTextStyles.labelMedium),
+                            child: Text(
+                              rec.serviceDate,
+                              style: AppTextStyles.labelMedium,
+                            ),
                           ),
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Text(rec.maintenanceType,
-                                style: AppTextStyles.bodyMedium),
+                            child: Text(
+                              rec.maintenanceType,
+                              style: AppTextStyles.bodyMedium,
+                            ),
                           ),
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
@@ -965,8 +967,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                           ),
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Text(rec.workshop,
-                                style: AppTextStyles.bodyMedium),
+                            child: Text(
+                              rec.workshop,
+                              style: AppTextStyles.bodyMedium,
+                            ),
                           ),
                           Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
@@ -987,15 +991,20 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                               children: [
                                 if (isAdmin) ...[
                                   IconButton(
-                                    icon: const Icon(Icons.edit_outlined,
-                                        size: 18),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                    ),
                                     onPressed: () =>
                                         _showMaintenanceSheet(record: rec),
                                     tooltip: 'Edit record',
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.delete_outline,
-                                        size: 18, color: AppColors.danger),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                      color: AppColors.danger,
+                                    ),
                                     onPressed: () =>
                                         _handleDeleteMaintenance(rec),
                                     tooltip: 'Delete record',
@@ -1032,8 +1041,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
             totalPages: provider.maintenancePage.totalPages,
             first: provider.maintenancePage.first,
             last: provider.maintenancePage.last,
-            onPageChanged: (newPage) =>
-                provider.setMaintenancePage(newPage),
+            onPageChanged: (newPage) => provider.setMaintenancePage(newPage),
             onSizeChanged: (newSize) =>
                 provider.setMaintenancePageSize(newSize),
           ),
@@ -1078,8 +1086,7 @@ class _InfoGrid extends StatelessWidget {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final tile in tiles)
-              SizedBox(width: itemWidth, child: tile),
+            for (final tile in tiles) SizedBox(width: itemWidth, child: tile),
           ],
         );
       },
@@ -1210,9 +1217,11 @@ class _SummaryPill extends StatelessWidget {
 class _DocumentFormSheet extends StatefulWidget {
   final int vehicleId;
   final VehicleDocument? existingDocument;
+  final VehicleDetailProvider provider;
 
   const _DocumentFormSheet({
     required this.vehicleId,
+    required this.provider,
     this.existingDocument,
   });
 
@@ -1224,37 +1233,41 @@ class _DocumentFormSheet extends StatefulWidget {
 
 class _DocumentFormSheetState extends State<_DocumentFormSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
+  final _documentNumberController = TextEditingController();
+  final _issueDateController = TextEditingController();
   final _expiryDateController = TextEditingController();
+  final _notesController = TextEditingController();
 
-  String _selectedType = 'REGISTRATION';
+  late String _selectedType;
   String? _uploadId;
   bool _isSaving = false;
 
-  static const List<String> _types = [
-    'REGISTRATION',
-    'INSURANCE',
-    'FITNESS_CERTIFICATE',
-    'TAX_TOKEN',
-    'ROUTE_PERMIT',
-    'POLLUTION_UNDER_CONTROL',
-    'OTHER',
-  ];
+  bool get _expiryRequired => _selectedType != 'OTHER';
 
   @override
   void initState() {
     super.initState();
-    if (widget.isEditing) {
-      _nameController.text = widget.existingDocument!.name;
-      _expiryDateController.text = widget.existingDocument!.expiryDate ?? '';
-      _selectedType = widget.existingDocument!.documentType;
+    final document = widget.existingDocument;
+    if (document != null) {
+      _documentNumberController.text = document.documentNumber ?? '';
+      _issueDateController.text = document.issueDate ?? '';
+      _expiryDateController.text = document.expiryDate ?? '';
+      _notesController.text = document.notes ?? '';
+      _selectedType =
+          VehicleDocument.documentTypes.contains(document.documentType)
+          ? document.documentType
+          : 'OTHER';
+    } else {
+      _selectedType = 'REGISTRATION';
     }
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _documentNumberController.dispose();
+    _issueDateController.dispose();
     _expiryDateController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
@@ -1271,45 +1284,129 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
     }
 
     setState(() => _isSaving = true);
-    final provider = context.read<VehicleDetailProvider>();
+    widget.provider.clearErrors();
 
-    bool success;
+    final documentNumber = _documentNumberController.text.trim();
+    final issueDate = _issueDateController.text.trim();
+    final expiryDate = _expiryDateController.text.trim();
+    final notes = _notesController.text.trim();
+
+    final bool success;
     if (widget.isEditing) {
-      success = await provider.updateDocument(
+      success = await widget.provider.updateDocument(
         vehicleId: widget.vehicleId,
         documentId: widget.existingDocument!.id,
         documentType: _selectedType,
-        name: _nameController.text.trim(),
-        expiryDate: _expiryDateController.text.trim(),
+        documentNumber: documentNumber,
+        issueDate: issueDate,
+        expiryDate: expiryDate,
+        notes: notes,
         uploadId: _uploadId,
       );
     } else {
-      success = await provider.addDocument(
+      success = await widget.provider.addDocument(
         vehicleId: widget.vehicleId,
         documentType: _selectedType,
-        name: _nameController.text.trim(),
-        expiryDate: _expiryDateController.text.trim(),
+        documentNumber: documentNumber,
+        issueDate: issueDate,
+        expiryDate: expiryDate,
+        notes: notes,
         uploadId: _uploadId!,
       );
     }
 
-    if (mounted) {
-      setState(() => _isSaving = false);
-      if (success) {
-        AppToast.success(
-          context,
-          widget.isEditing
-              ? 'Document updated successfully'
-              : 'Document uploaded successfully',
-          title: widget.isEditing ? 'Document updated' : 'Document uploaded',
-        );
-        Navigator.of(context).pop();
-      }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    if (success) {
+      AppToast.success(
+        context,
+        widget.isEditing
+            ? 'Document updated successfully'
+            : 'Document uploaded successfully',
+        title: widget.isEditing ? 'Document updated' : 'Document uploaded',
+      );
+      Navigator.of(context).pop();
+    } else {
+      final fieldErrors = widget.provider.fieldErrors.values;
+      final message =
+          widget.provider.actionError ??
+          (fieldErrors.isEmpty ? null : fieldErrors.first) ??
+          'Unable to save the document. Please try again.';
+      AppToast.error(context, message, title: 'Document not saved');
     }
+  }
+
+  Future<void> _pickDate(TextEditingController controller) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().add(const Duration(days: 365)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2050),
+    );
+    if (picked != null && mounted) {
+      setState(() => controller.text = DateFormat('yyyy-MM-dd').format(picked));
+    }
+  }
+
+  String? _validateDate(String? value, {required bool isRequired}) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      return isRequired ? 'Expiry date is required' : null;
+    }
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text) ||
+        DateTime.tryParse(text) == null) {
+      return 'Use YYYY-MM-DD';
+    }
+    return null;
+  }
+
+  Widget _buildDateField({
+    required String fieldKey,
+    required String label,
+    required TextEditingController controller,
+    required bool isRequired,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          isRequired ? '$label *' : '$label (optional)',
+          style: AppTextStyles.labelMedium,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        TextFormField(
+          key: Key(fieldKey),
+          controller: controller,
+          readOnly: true,
+          onTap: () => _pickDate(controller),
+          validator: (value) => _validateDate(value, isRequired: isRequired),
+          decoration: InputDecoration(
+            hintText: 'YYYY-MM-DD',
+            filled: true,
+            fillColor: AppColors.surface,
+            suffixIcon: controller.text.isEmpty
+                ? const Icon(Icons.calendar_today, size: AppSpacing.lg)
+                : IconButton(
+                    icon: const Icon(Icons.clear, size: AppSpacing.lg),
+                    onPressed: () => setState(() => controller.clear()),
+                  ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.input),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.input),
+      borderSide: const BorderSide(color: AppColors.border),
+    );
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Form(
@@ -1317,11 +1414,13 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Upload field
             UploadField(
-              label: 'Document File (PDF or Image, max 10MB) *',
+              label: widget.isEditing
+                  ? 'Document File (PDF or Image, max 5MB)'
+                  : 'Document File (PDF or Image, max 5MB) *',
               purpose: UploadPurpose.vehicleDocument,
               initialFileUrl: widget.existingDocument?.fileUrl,
+              initialFileName: widget.existingDocument?.fileName,
               onUploadSuccess: (uploadId, _) {
                 setState(() => _uploadId = uploadId);
               },
@@ -1331,96 +1430,94 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Document Type Dropdown
-            Text('Document Category *', style: AppTextStyles.labelMedium),
+            Text('Document Type *', style: AppTextStyles.labelMedium),
             const SizedBox(height: AppSpacing.xs),
             DropdownButtonFormField<String>(
+              key: const Key('document-type-field'),
               initialValue: _selectedType,
-              items: _types
-                  .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+              items: VehicleDocument.documentTypes
+                  .map(
+                    (type) => DropdownMenuItem(value: type, child: Text(type)),
+                  )
                   .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _selectedType = v);
+              onChanged: (value) {
+                if (value != null) setState(() => _selectedType = value);
               },
               decoration: InputDecoration(
                 filled: true,
                 fillColor: AppColors.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
+                border: inputBorder,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Document Name
-            Text('Document Title *', style: AppTextStyles.labelMedium),
+            Text('Document Number', style: AppTextStyles.labelMedium),
             const SizedBox(height: AppSpacing.xs),
             TextFormField(
-              controller: _nameController,
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Title is required';
+              key: const Key('document-number-field'),
+              controller: _documentNumberController,
+              validator: (value) {
+                if ((value?.trim().length ?? 0) > 50) {
+                  return 'Document number must not exceed 50 characters';
+                }
                 return null;
               },
               decoration: InputDecoration(
-                hintText: 'e.g. 2026 Insurance Policy',
+                hintText: 'e.g. INS-2026-001',
                 filled: true,
                 fillColor: AppColors.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
+                border: inputBorder,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Expiry Date
-            Text('Expiration Date (Optional)', style: AppTextStyles.labelMedium),
+            _buildDateField(
+              fieldKey: 'issue-date-field',
+              label: 'Issue Date',
+              controller: _issueDateController,
+              isRequired: false,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _buildDateField(
+              fieldKey: 'expiry-date-field',
+              label: 'Expiry Date',
+              controller: _expiryDateController,
+              isRequired: _expiryRequired,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            Text('Notes', style: AppTextStyles.labelMedium),
             const SizedBox(height: AppSpacing.xs),
             TextFormField(
-              controller: _expiryDateController,
-              readOnly: true,
-              onTap: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: DateTime.now().add(const Duration(days: 365)),
-                  firstDate: DateTime(2000),
-                  lastDate: DateTime(2050),
-                );
-                if (picked != null) {
-                  _expiryDateController.text =
-                      DateFormat('yyyy-MM-dd').format(picked);
+              key: const Key('document-notes-field'),
+              controller: _notesController,
+              maxLines: 3,
+              validator: (value) {
+                if ((value?.trim().length ?? 0) > 500) {
+                  return 'Notes must not exceed 500 characters';
                 }
+                return null;
               },
               decoration: InputDecoration(
-                hintText: 'YYYY-MM-DD',
-                suffixIcon: _expiryDateController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () => _expiryDateController.clear(),
-                      )
-                    : const Icon(Icons.calendar_today, size: 18),
+                hintText: 'Optional details about this document',
                 filled: true,
                 fillColor: AppColors.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
+                border: inputBorder,
               ),
             ),
             const SizedBox(height: AppSpacing.xxl),
 
-            // Submit Button
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton(
+                key: const Key('document-save-button'),
                 onPressed: _isSaving ? null : _handleSave,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.cardBackground,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.input),
                   ),
                 ),
                 child: _isSaving
@@ -1454,10 +1551,7 @@ class _MaintenanceFormSheet extends StatefulWidget {
   final int vehicleId;
   final MaintenanceRecord? existingRecord;
 
-  const _MaintenanceFormSheet({
-    required this.vehicleId,
-    this.existingRecord,
-  });
+  const _MaintenanceFormSheet({required this.vehicleId, this.existingRecord});
 
   bool get isEditing => existingRecord != null;
 
@@ -1500,8 +1594,8 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
       _workshopController.text = r.workshop;
       _notesController.text = r.notes ?? '';
     } else {
-      _serviceDateController.text =
-          DateFormat('yyyy-MM-dd').format(DateTime.now());
+      _serviceDateController.text = DateFormat('yyyy-MM-dd')
+          .format(DateTime.now());
     }
   }
 
@@ -1616,8 +1710,8 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
                   lastDate: DateTime.now(),
                 );
                 if (picked != null) {
-                  _serviceDateController.text =
-                      DateFormat('yyyy-MM-dd').format(picked);
+                  _serviceDateController.text = DateFormat('yyyy-MM-dd')
+                      .format(picked);
                 }
               },
               decoration: InputDecoration(
@@ -1634,13 +1728,16 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
             const SizedBox(height: AppSpacing.lg),
 
             // Cost
-            Text('Cost (${AppConfig.currency}) *',
-                style: AppTextStyles.labelMedium),
+            Text(
+              'Cost (${AppConfig.currency}) *',
+              style: AppTextStyles.labelMedium,
+            ),
             const SizedBox(height: AppSpacing.xs),
             TextFormField(
               controller: _costController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) return 'Cost is required';
                 final n = double.tryParse(v.trim());
@@ -1664,13 +1761,17 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
             const SizedBox(height: AppSpacing.lg),
 
             // Workshop
-            Text('Workshop / Service Center *',
-                style: AppTextStyles.labelMedium),
+            Text(
+              'Workshop / Service Center *',
+              style: AppTextStyles.labelMedium,
+            ),
             const SizedBox(height: AppSpacing.xs),
             TextFormField(
               controller: _workshopController,
               validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Workshop is required';
+                if (v == null || v.trim().isEmpty) {
+                  return 'Workshop is required';
+                }
                 if (v.trim().length > 100) return 'Max 100 characters';
                 return null;
               },
@@ -1687,8 +1788,10 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
             const SizedBox(height: AppSpacing.lg),
 
             // Notes
-            Text('Notes & Remarks (Optional)',
-                style: AppTextStyles.labelMedium),
+            Text(
+              'Notes & Remarks (Optional)',
+              style: AppTextStyles.labelMedium,
+            ),
             const SizedBox(height: AppSpacing.xs),
             TextFormField(
               controller: _notesController,
@@ -1700,7 +1803,8 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
                 return null;
               },
               decoration: InputDecoration(
-                hintText: 'Describe service, parts replaced, recommendations...',
+                hintText:
+                    'Describe service, parts replaced, recommendations...',
                 filled: true,
                 fillColor: AppColors.surface,
                 border: OutlineInputBorder(
@@ -1734,7 +1838,9 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
                         ),
                       )
                     : Text(
-                        widget.isEditing ? 'Save Changes' : 'Log Service Record',
+                        widget.isEditing
+                            ? 'Save Changes'
+                            : 'Log Service Record',
                         style: AppTextStyles.labelLarge.copyWith(
                           color: AppColors.cardBackground,
                         ),

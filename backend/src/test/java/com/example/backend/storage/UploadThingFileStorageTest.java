@@ -35,8 +35,8 @@ class UploadThingFileStorageTest {
         String base64Token = Base64.getEncoder().encodeToString(tokenJson.getBytes());
 
         RestClient.Builder builder = RestClient.builder();
-        fileStorage = new UploadThingFileStorage(base64Token, environment, builder, objectMapper);
         mockServer = MockRestServiceServer.bindTo(builder).build();
+        fileStorage = new UploadThingFileStorage(base64Token, environment, builder, objectMapper);
         fileStorage.init();
     }
 

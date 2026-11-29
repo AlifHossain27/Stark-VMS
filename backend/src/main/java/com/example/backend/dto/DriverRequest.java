@@ -32,6 +32,8 @@ public record DriverRequest(
         @NotNull(message = "License expiry date is required")
         LocalDate licenseExpiryDate,
 
-        UUID profilePictureUploadId
+        UUID profilePictureUploadId,
+
+        UUID licenseDocumentUploadId
 ) {
 }

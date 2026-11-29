@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
@@ -35,13 +36,14 @@ class UploadService {
     String? Function()? tokenGetter,
     void Function()? onUnauthorized,
     void Function(bool isSlow)? onSlowStateChanged,
-  })  : _api = apiClient ??
-            ApiClient(
-              tokenGetter: tokenGetter,
-              onUnauthorized: onUnauthorized,
-              onSlowStateChanged: onSlowStateChanged,
-            ),
-        _httpClient = httpClient ?? http.Client();
+  }) : _api =
+           apiClient ??
+           ApiClient(
+             tokenGetter: tokenGetter,
+             onUnauthorized: onUnauthorized,
+             onSlowStateChanged: onSlowStateChanged,
+           ),
+       _httpClient = httpClient ?? http.Client();
 
   /// Validates file type and size locally before requesting a presigned upload.
   void validateFileLocally({
@@ -71,11 +73,18 @@ class UploadService {
           message: 'Profile picture must be a JPEG or PNG image',
         );
       }
-    } else if (purpose == UploadPurpose.vehicleDocument) {
-      if (fileSize > AppConfig.maxVehicleDocumentBytes) {
+    } else if (purpose == UploadPurpose.licenseDocument ||
+        purpose == UploadPurpose.vehicleDocument) {
+      final isLicense = purpose == UploadPurpose.licenseDocument;
+      final label = isLicense ? 'License document' : 'Document';
+      final maxBytes = isLicense
+          ? AppConfig.maxLicenseDocumentBytes
+          : AppConfig.maxVehicleDocumentBytes;
+
+      if (fileSize > maxBytes) {
         throw ApiException(
           statusCode: 400,
-          message: 'Document must not exceed 5 MB',
+          message: '$label must not exceed 5 MB',
         );
       }
       if (extension != '.pdf' &&
@@ -84,7 +93,7 @@ class UploadService {
           extension != '.png') {
         throw ApiException(
           statusCode: 400,
-          message: 'Document must be a PDF, JPEG, or PNG file',
+          message: '$label must be a PDF, JPEG, or PNG file',
         );
       }
     }
@@ -164,8 +173,9 @@ class UploadService {
     );
 
     try {
-      final streamedResponse =
-          await _httpClient.send(request).timeout(AppConfig.requestTimeout);
+      final streamedResponse = await _httpClient
+          .send(request)
+          .timeout(AppConfig.requestTimeout);
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -189,7 +199,8 @@ class UploadService {
       throw ApiException(
         statusCode: response.statusCode,
         code: 'STORAGE_ERROR',
-        message: 'Direct upload to storage provider failed (${response.statusCode})',
+        message:
+            'Direct upload to storage provider failed (${response.statusCode})',
       );
     } on ApiException {
       rethrow;

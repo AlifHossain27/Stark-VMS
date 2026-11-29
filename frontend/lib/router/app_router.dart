@@ -14,6 +14,7 @@ import '../screens/login_screen.dart';
 import '../screens/not_found_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/vehicle_detail_screen.dart';
+import '../screens/vehicle_form_screen.dart';
 import '../screens/vehicle_list_screen.dart';
 import '../theme/motion.dart';
 import '../widgets/app_shell.dart';
@@ -57,6 +58,8 @@ class AppRouter {
 
   static Widget Function(BuildContext, GoRouterState)? landingBuilder;
   static Widget Function(BuildContext, GoRouterState)? dashboardBuilder;
+  static Widget Function(BuildContext, GoRouterState)? vehicleFormBuilder;
+  static Widget Function(BuildContext, GoRouterState)? vehicleEditBuilder;
 
   static GoRouter createRouter(AuthProvider authProvider) {
     return GoRouter(
@@ -92,7 +95,8 @@ class AppRouter {
           pageBuilder: (context, state) => _buildTransitionPage(
             context: context,
             state: state,
-            child: landingBuilder?.call(context, state) ?? const LandingScreen(),
+            child:
+                landingBuilder?.call(context, state) ?? const LandingScreen(),
           ),
         ),
         GoRoute(
@@ -127,7 +131,8 @@ class AppRouter {
               pageBuilder: (context, state) => _buildTransitionPage(
                 context: context,
                 state: state,
-                child: dashboardBuilder?.call(context, state) ??
+                child:
+                    dashboardBuilder?.call(context, state) ??
                     const DashboardScreen(),
               ),
             ),
@@ -140,9 +145,34 @@ class AppRouter {
               ),
               routes: [
                 GoRoute(
+                  path: 'new',
+                  pageBuilder: (context, state) => _buildTransitionPage(
+                    context: context,
+                    state: state,
+                    child:
+                        vehicleFormBuilder?.call(context, state) ??
+                        const VehicleFormScreen(),
+                  ),
+                ),
+                GoRoute(
+                  path: ':id/edit',
+                  pageBuilder: (context, state) {
+                    final id =
+                        int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                    return _buildTransitionPage(
+                      context: context,
+                      state: state,
+                      child:
+                          vehicleEditBuilder?.call(context, state) ??
+                          VehicleFormScreen(vehicleId: id),
+                    );
+                  },
+                ),
+                GoRoute(
                   path: ':id',
                   pageBuilder: (context, state) {
-                    final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                    final id =
+                        int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
                     return _buildTransitionPage(
                       context: context,
                       state: state,
@@ -179,7 +209,8 @@ class AppRouter {
                 GoRoute(
                   path: ':id',
                   pageBuilder: (context, state) {
-                    final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                    final id =
+                        int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
                     return _buildTransitionPage(
                       context: context,
                       state: state,
@@ -190,7 +221,9 @@ class AppRouter {
                     GoRoute(
                       path: 'edit',
                       pageBuilder: (context, state) {
-                        final id = int.tryParse(state.pathParameters['id'] ?? '');
+                        final id = int.tryParse(
+                          state.pathParameters['id'] ?? '',
+                        );
                         return _buildTransitionPage(
                           context: context,
                           state: state,

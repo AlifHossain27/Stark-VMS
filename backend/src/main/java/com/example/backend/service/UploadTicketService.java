@@ -31,14 +31,14 @@ public class UploadTicketService {
                 .orElseThrow(() -> new BadRequestException(
                         "UPLOAD_INVALID",
                         "Upload ticket not found",
-                        Map.of("profilePictureUploadId", "Upload ticket not found")
+                        Map.of(fieldName(expectedPurpose), "Upload ticket not found")
                 ));
 
         if (ticket.getPurpose() != expectedPurpose) {
             throw new BadRequestException(
                     "UPLOAD_INVALID",
                     "Upload ticket purpose does not match expected purpose",
-                    Map.of("profilePictureUploadId", "Upload purpose mismatch")
+                    Map.of(fieldName(expectedPurpose), "Upload purpose mismatch")
             );
         }
 
@@ -46,7 +46,7 @@ public class UploadTicketService {
             throw new BadRequestException(
                     "UPLOAD_INVALID",
                     "Upload ticket was created by another user",
-                    Map.of("profilePictureUploadId", "Upload ticket was created by another user")
+                    Map.of(fieldName(expectedPurpose), "Upload ticket was created by another user")
             );
         }
 
@@ -54,7 +54,7 @@ public class UploadTicketService {
             throw new BadRequestException(
                     "UPLOAD_INVALID",
                     "Upload ticket has expired",
-                    Map.of("profilePictureUploadId", "Upload ticket has expired")
+                    Map.of(fieldName(expectedPurpose), "Upload ticket has expired")
             );
         }
 
@@ -62,11 +62,19 @@ public class UploadTicketService {
             throw new BadRequestException(
                     "UPLOAD_INVALID",
                     "Upload ticket has already been used",
-                    Map.of("profilePictureUploadId", "Upload ticket has already been used")
+                    Map.of(fieldName(expectedPurpose), "Upload ticket has already been used")
             );
         }
 
         ticket.setUsedAt(Instant.now());
         return uploadTicketRepository.save(ticket);
+    }
+
+    private String fieldName(UploadPurpose purpose) {
+        return switch (purpose) {
+            case PROFILE_PICTURE -> "profilePictureUploadId";
+            case LICENSE_DOCUMENT -> "licenseDocumentUploadId";
+            case VEHICLE_DOCUMENT -> "uploadId";
+        };
     }
 }

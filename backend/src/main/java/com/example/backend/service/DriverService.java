@@ -80,6 +80,14 @@ public class DriverService {
             );
         }
 
+        if (driver.getLicenseDocumentUrl() == null && request.licenseDocumentUploadId() == null) {
+            throw new BadRequestException(
+                    "VALIDATION_ERROR",
+                    "License document is required",
+                    Map.of("licenseDocumentUploadId", "License document is required")
+            );
+        }
+
         String normalizedLicense = request.licenseNumber().trim().toUpperCase();
         if (driverRepository.existsByLicenseNumberIgnoreCaseAndIdNot(normalizedLicense, driver.getId())) {
             throw new ConflictException(
@@ -99,6 +107,7 @@ public class DriverService {
         }
 
         handleProfilePictureUpdate(driver, request.profilePictureUploadId(), user);
+        handleLicenseDocumentUpdate(driver, request.licenseDocumentUploadId(), user);
 
         driver.setPhone(request.phone().trim());
         driver.setAddress(request.address().trim());
@@ -216,6 +225,14 @@ public class DriverService {
             );
         }
 
+        if (request.licenseDocumentUploadId() == null) {
+            throw new BadRequestException(
+                    "VALIDATION_ERROR",
+                    "License document is required",
+                    Map.of("licenseDocumentUploadId", "License document is required")
+            );
+        }
+
         String normalizedLicense = request.licenseNumber().trim().toUpperCase();
         if (driverRepository.existsByLicenseNumberIgnoreCase(normalizedLicense)) {
             throw new ConflictException(
@@ -230,6 +247,11 @@ public class DriverService {
                 admin,
                 UploadPurpose.PROFILE_PICTURE
         );
+        UploadTicket licenseTicket = uploadTicketService.validateAndConsumeTicket(
+                request.licenseDocumentUploadId(),
+                admin,
+                UploadPurpose.LICENSE_DOCUMENT
+        );
 
         Instant now = Instant.now();
         Driver driver = new Driver();
@@ -243,6 +265,10 @@ public class DriverService {
         driver.setLicenseExpiryDate(request.licenseExpiryDate());
         driver.setProfilePictureUrl(ticket != null ? ticket.getFileUrl() : null);
         driver.setProfilePictureKey(ticket != null ? ticket.getFileKey() : null);
+        driver.setLicenseDocumentUrl(licenseTicket.getFileUrl());
+        driver.setLicenseDocumentKey(licenseTicket.getFileKey());
+        driver.setLicenseDocumentName(licenseTicket.getFileName());
+        driver.setLicenseDocumentContentType(licenseTicket.getContentType());
         driver.setVerificationStatus(VerificationStatus.VERIFIED);
         driver.setVerifiedBy(admin);
         driver.setVerifiedAt(now);
@@ -270,6 +296,9 @@ public class DriverService {
 
         if (request.profilePictureUploadId() != null) {
             handleProfilePictureUpdate(driver, request.profilePictureUploadId(), admin);
+        }
+        if (request.licenseDocumentUploadId() != null) {
+            handleLicenseDocumentUpdate(driver, request.licenseDocumentUploadId(), admin);
         }
 
         String newFullName = request.fullName().trim();
@@ -351,6 +380,7 @@ public class DriverService {
 
         User linkedUser = driver.getUser();
         String pictureKey = driver.getProfilePictureKey();
+        String licenseDocumentKey = driver.getLicenseDocumentKey();
 
         driverRepository.delete(driver);
 
@@ -358,13 +388,8 @@ public class DriverService {
             userRepository.delete(linkedUser);
         }
 
-        if (pictureKey != null && !pictureKey.isBlank()) {
-            try {
-                fileStorage.delete(pictureKey);
-            } catch (Exception e) {
-                log.warn("Failed to delete profile picture file key {} from storage: {}", pictureKey, e.getMessage());
-            }
-        }
+        deleteFileBestEffort(pictureKey, "profile picture");
+        deleteFileBestEffort(licenseDocumentKey, "license document");
     }
 
     private void validateDriverAge(LocalDate dateOfBirth) {
@@ -397,8 +422,9 @@ public class DriverService {
         boolean dobChanged = !Objects.equals(driver.getDateOfBirth(), request.dateOfBirth());
         boolean licenseChanged = !Objects.equals(existingLicense, newLicense);
         boolean expiryChanged = !Objects.equals(driver.getLicenseExpiryDate(), request.licenseExpiryDate());
+        boolean licenseDocumentChanged = request.licenseDocumentUploadId() != null;
 
-        if (nameChanged || dobChanged || licenseChanged || expiryChanged) {
+        if (nameChanged || dobChanged || licenseChanged || expiryChanged || licenseDocumentChanged) {
             throw new ConflictException(
                     "PROFILE_LOCKED",
                     "Verified drivers can only update phone, address, and profile picture"
@@ -424,6 +450,34 @@ public class DriverService {
                 } catch (Exception e) {
                     log.warn("Failed to delete old profile picture key {}: {}", oldKey, e.getMessage());
                 }
+            }
+        }
+    }
+
+    private void handleLicenseDocumentUpdate(Driver driver, UUID uploadId, User uploadingUser) {
+        if (uploadId != null) {
+            UploadTicket ticket = uploadTicketService.validateAndConsumeTicket(
+                    uploadId,
+                    uploadingUser,
+                    UploadPurpose.LICENSE_DOCUMENT
+            );
+
+            String oldKey = driver.getLicenseDocumentKey();
+            driver.setLicenseDocumentUrl(ticket.getFileUrl());
+            driver.setLicenseDocumentKey(ticket.getFileKey());
+            driver.setLicenseDocumentName(ticket.getFileName());
+            driver.setLicenseDocumentContentType(ticket.getContentType());
+
+            deleteFileBestEffort(oldKey, "license document");
+        }
+    }
+
+    private void deleteFileBestEffort(String fileKey, String description) {
+        if (fileKey != null && !fileKey.isBlank()) {
+            try {
+                fileStorage.delete(fileKey);
+            } catch (Exception e) {
+                log.warn("Failed to delete old {} key {}: {}", description, fileKey, e.getMessage());
             }
         }
     }
@@ -459,6 +513,9 @@ public class DriverService {
                 driver.getLicenseNumber(),
                 driver.getLicenseExpiryDate(),
                 expiryStatus,
+                driver.getLicenseDocumentUrl(),
+                driver.getLicenseDocumentName(),
+                driver.getLicenseDocumentContentType(),
                 driver.getProfilePictureUrl(),
                 driver.getVerificationStatus(),
                 driver.getRejectionReason(),

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'helpers/fake_alerts_provider.dart';
 import 'package:frontend/models/driver_summary.dart';
 import 'package:frontend/models/maintenance_record.dart';
 import 'package:frontend/models/page_response.dart';
@@ -36,6 +37,28 @@ class _FakeDocumentApiService extends DocumentApiService {
 
   @override
   Future<List<VehicleDocument>> getDocuments(int vehicleId) async => documents;
+}
+
+class _RecordingDocumentApiService extends DocumentApiService {
+  _RecordingDocumentApiService(this.documents);
+
+  final List<VehicleDocument> documents;
+  final List<Map<String, dynamic>> updatePayloads = [];
+  int? updatedDocumentId;
+
+  @override
+  Future<List<VehicleDocument>> getDocuments(int vehicleId) async => documents;
+
+  @override
+  Future<VehicleDocument> update(
+    int vehicleId,
+    int documentId,
+    Map<String, dynamic> data,
+  ) async {
+    updatedDocumentId = documentId;
+    updatePayloads.add(Map<String, dynamic>.from(data));
+    return documents.firstWhere((document) => document.id == documentId);
+  }
 }
 
 class _FakeMaintenanceApiService extends MaintenanceApiService {
@@ -117,6 +140,7 @@ Vehicle _redactedVehicle() {
 VehicleDetailProvider _provider({
   required Vehicle vehicle,
   List<VehicleDocument> documents = const [],
+  DocumentApiService? documentService,
   List<MaintenanceRecord> records = const [],
   MaintenanceSummary summary = const MaintenanceSummary(
     recordCount: 0,
@@ -125,7 +149,7 @@ VehicleDetailProvider _provider({
 }) {
   return VehicleDetailProvider(
     vehicleService: _FakeVehicleApiService(vehicle),
-    documentService: _FakeDocumentApiService(documents),
+    documentService: documentService ?? _FakeDocumentApiService(documents),
     maintenanceService: _FakeMaintenanceApiService(records, summary),
   );
 }
@@ -149,30 +173,28 @@ Widget _createApp({
     initialLocation: '/vehicles/12',
     routes: [
       ShellRoute(
-        builder: (context, state, child) => AppShell(
-          currentLocation: '/vehicles/12',
-          child: child,
-        ),
+        builder: (context, state, child) =>
+            AppShell(currentLocation: '/vehicles/12', child: child),
         routes: [
           GoRoute(
             path: '/vehicles/:id',
-            builder: (context, state) => ChangeNotifierProvider<
-                VehicleDetailProvider>.value(
-              value: provider,
-              child: const VehicleDetailView(vehicleId: 12),
-            ),
+            builder: (context, state) =>
+                ChangeNotifierProvider<VehicleDetailProvider>.value(
+                  value: provider,
+                  child: const VehicleDetailView(vehicleId: 12),
+                ),
           ),
         ],
       ),
     ],
   );
 
-  return ChangeNotifierProvider<AuthProvider>.value(
-    value: auth,
-    child: MaterialApp.router(
-      theme: AppTheme.lightTheme,
-      routerConfig: router,
-    ),
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      ChangeNotifierProvider.value(value: fakeAlertsProvider()),
+    ],
+    child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
   );
 }
 
@@ -223,9 +245,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(
-      _createApp(provider: provider, role: 'ADMIN'),
-    );
+    await tester.pumpWidget(_createApp(provider: provider, role: 'ADMIN'));
     await tester.pumpAndSettle();
 
     final header = find.byKey(const Key('vehicle-detail-header'));
@@ -235,10 +255,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: header,
-        matching: find.text('+8801700000000'),
-      ),
+      find.descendant(of: header, matching: find.text('+8801700000000')),
       findsNothing,
     );
     expect(
@@ -275,9 +292,7 @@ void main() {
   testWidgets('redacted driver fields stay hidden for USER', (tester) async {
     final provider = _provider(vehicle: _redactedVehicle());
 
-    await tester.pumpWidget(
-      _createApp(provider: provider, role: 'USER'),
-    );
+    await tester.pumpWidget(_createApp(provider: provider, role: 'USER'));
     await tester.pumpAndSettle();
 
     expect(find.text('Rahim Uddin'), findsWidgets);
@@ -285,10 +300,88 @@ void main() {
     expect(find.text('DL-12345'), findsNothing);
     expect(find.text('Dhaka, Bangladesh'), findsNothing);
     expect(find.text('VERIFIED'), findsNothing);
-    expect(find.byKey(const Key('app-shell-register-vehicle-button')),
-        findsNothing);
+    expect(
+      find.byKey(const Key('app-shell-register-vehicle-button')),
+      findsNothing,
+    );
     expect(find.byKey(const Key('vehicle-detail-edit-button')), findsNothing);
   });
+
+  testWidgets(
+    'editing a document sends the contract fields and closes the panel',
+    (tester) async {
+      const document = VehicleDocument(
+        id: 11,
+        vehicleId: 12,
+        vehicleNumber: 'DHAKA-GA-11-2233',
+        documentType: 'INSURANCE',
+        documentNumber: 'INS-2026-0001',
+        issueDate: '2026-01-01',
+        expiryDate: '2026-12-31',
+        expiryStatus: 'VALID',
+        notes: 'Renewal pending',
+        fileName: 'insurance.pdf',
+        fileSize: 204800,
+        contentType: 'application/pdf',
+        fileUrl: 'https://example.com/insurance.pdf',
+        uploadedByName: 'Tony Stark',
+      );
+      final documentService = _RecordingDocumentApiService([document]);
+      final provider = _provider(
+        vehicle: _richVehicle(),
+        documents: const [document],
+        documentService: documentService,
+      );
+
+      await tester.pumpWidget(_createApp(provider: provider, role: 'ADMIN'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Documents'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('vehicle-document-edit-11')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vehicle-document-edit-11')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit Document'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('document-number-field')),
+            )
+            .controller!
+            .text,
+        'INS-2026-0001',
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('document-number-field')),
+        'INS-2026-9999',
+      );
+      await tester.enterText(
+        find.byKey(const Key('document-notes-field')),
+        'Updated notes',
+      );
+      await tester.ensureVisible(find.byKey(const Key('document-save-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('document-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(documentService.updatedDocumentId, 11);
+      expect(documentService.updatePayloads, hasLength(1));
+      final payload = documentService.updatePayloads.single;
+      expect(payload['documentType'], 'INSURANCE');
+      expect(payload['documentNumber'], 'INS-2026-9999');
+      expect(payload['issueDate'], '2026-01-01');
+      expect(payload['expiryDate'], '2026-12-31');
+      expect(payload['notes'], 'Updated notes');
+      expect(payload.containsKey('name'), isFalse);
+      expect(payload.containsKey('uploadId'), isFalse);
+      expect(find.text('Edit Document'), findsNothing);
+    },
+  );
 
   testWidgets('vehicle detail uses the shell scrollbar', (tester) async {
     tester.view.physicalSize = const Size(1920, 800);
@@ -296,15 +389,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     final provider = _provider(vehicle: _richVehicle());
-    await tester.pumpWidget(
-      _createApp(provider: provider, role: 'ADMIN'),
-    );
+    await tester.pumpWidget(_createApp(provider: provider, role: 'ADMIN'));
     await tester.pumpAndSettle();
 
     final scrollable = find.byKey(const Key('vehicle-detail-scroll-view'));
     expect(scrollable, findsOneWidget);
 
-    final controller = ShellScrollController.maybeOf(tester.element(scrollable));
+    final controller = ShellScrollController.maybeOf(
+      tester.element(scrollable),
+    );
     expect(controller, isNotNull);
     expect(controller!.hasClients, isTrue);
     expect(controller.position.maxScrollExtent, greaterThan(0));

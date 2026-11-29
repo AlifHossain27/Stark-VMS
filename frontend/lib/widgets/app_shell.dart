@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../models/alert_counts.dart';
+import '../providers/alerts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../router/access.dart';
 import '../theme/app_colors.dart';
@@ -28,11 +30,15 @@ class AppShell extends StatelessWidget {
 
   String _getPageTitle() {
     if (currentLocation.startsWith('/dashboard')) return 'Fleet Dashboard';
+    if (currentLocation == '/vehicles/new') return 'Register Vehicle';
+    if (RegExp(r'^/vehicles/\d+/edit$').hasMatch(currentLocation)) {
+      return 'Edit Vehicle';
+    }
     if (RegExp(r'^/vehicles/\d+$').hasMatch(currentLocation)) {
       return 'Vehicle Details';
     }
     if (currentLocation.startsWith('/vehicles')) return 'Vehicles Directory';
-    if (currentLocation == '/alerts') return 'Document Alerts';
+    if (currentLocation == '/alerts') return 'Compliance Alerts';
     if (currentLocation == '/drivers/new') return 'Add Driver';
     if (RegExp(r'^/drivers/\d+/edit$').hasMatch(currentLocation)) {
       return 'Edit Driver';
@@ -47,6 +53,20 @@ class AppShell extends StatelessWidget {
   }
 
   List<_BreadcrumbItem> _getBreadcrumbs() {
+    if (currentLocation == '/vehicles/new') {
+      return const [
+        _BreadcrumbItem('Vehicles', '/vehicles'),
+        _BreadcrumbItem('Register Vehicle', null),
+      ];
+    }
+    if (RegExp(r'^/vehicles/\d+/edit$').hasMatch(currentLocation)) {
+      final id = currentLocation.split('/')[2];
+      return [
+        const _BreadcrumbItem('Vehicles', '/vehicles'),
+        _BreadcrumbItem('Vehicle #$id', '/vehicles/$id'),
+        const _BreadcrumbItem('Edit', null),
+      ];
+    }
     if (RegExp(r'^/vehicles/\d+$').hasMatch(currentLocation)) {
       final id = currentLocation.split('/')[2];
       return [
@@ -85,6 +105,12 @@ class AppShell extends StatelessWidget {
     final pageTitle = _getPageTitle();
     final breadcrumbs = _getBreadcrumbs();
     final auth = context.watch<AuthProvider>();
+    final alertsProvider = context.watch<AlertsProvider>();
+    if ((auth.isAdmin || auth.isDriver) && auth.user != null) {
+      alertsProvider.ensureCountsFor(auth.user!.id.toString());
+    } else {
+      alertsProvider.clearCounts();
+    }
 
     if (isDesktop) {
       return Scaffold(
@@ -93,7 +119,7 @@ class AppShell extends StatelessWidget {
           children: [
             SizedBox(
               width: 260,
-              child: _buildSidebar(context, auth),
+              child: _buildSidebar(context, auth, alertsProvider.counts),
             ),
             const VerticalDivider(
               width: 1,
@@ -110,9 +136,7 @@ class AppShell extends StatelessWidget {
                     color: AppColors.border,
                   ),
                   _buildStatusBanners(context, auth),
-                  Expanded(
-                    child: _ShellContentArea(child: child),
-                  ),
+                  Expanded(child: _ShellContentArea(child: child)),
                 ],
               ),
             ),
@@ -131,14 +155,17 @@ class AppShell extends StatelessWidget {
         ],
       ),
       drawer: Drawer(
-        child: _buildSidebar(context, auth, isDrawer: true),
+        child: _buildSidebar(
+          context,
+          auth,
+          alertsProvider.counts,
+          isDrawer: true,
+        ),
       ),
       body: Column(
         children: [
           _buildStatusBanners(context, auth),
-          Expanded(
-            child: _ShellContentArea(child: child),
-          ),
+          Expanded(child: _ShellContentArea(child: child)),
         ],
       ),
     );
@@ -189,11 +216,11 @@ class AppShell extends StatelessWidget {
               vertical: AppSpacing.s8,
             ),
             decoration: BoxDecoration(
-              color: auth.bannerIsError ? AppColors.surface : AppColors.primaryTint,
+              color: auth.bannerIsError
+                  ? AppColors.surface
+                  : AppColors.primaryTint,
               border: auth.bannerIsError
-                  ? const Border(
-                      bottom: BorderSide(color: AppColors.danger),
-                    )
+                  ? const Border(bottom: BorderSide(color: AppColors.danger))
                   : null,
             ),
             child: Row(
@@ -203,7 +230,9 @@ class AppShell extends StatelessWidget {
                       ? Icons.error_outline_rounded
                       : Icons.info_outline_rounded,
                   size: 16,
-                  color: auth.bannerIsError ? AppColors.danger : AppColors.primary,
+                  color: auth.bannerIsError
+                      ? AppColors.danger
+                      : AppColors.primary,
                 ),
                 const SizedBox(width: AppSpacing.s8),
                 Expanded(
@@ -252,7 +281,9 @@ class AppShell extends StatelessWidget {
                       for (int i = 0; i < breadcrumbs.length; i++) ...[
                         if (i > 0)
                           const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: AppSpacing.s4),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s4,
+                            ),
                             child: Icon(
                               Icons.chevron_right_rounded,
                               size: 14,
@@ -380,7 +411,8 @@ class AppShell extends StatelessWidget {
 
   Widget _buildSidebar(
     BuildContext context,
-    AuthProvider auth, {
+    AuthProvider auth,
+    AlertCounts alertCounts, {
     bool isDrawer = false,
   }) {
     final user = auth.user;
@@ -465,7 +497,10 @@ class AppShell extends StatelessWidget {
                     children: [
                       if (activeIndex >= 0)
                         AnimatedPositioned(
-                          duration: Motion.effectiveDuration(context, Motion.base),
+                          duration: Motion.effectiveDuration(
+                            context,
+                            Motion.base,
+                          ),
                           curve: Motion.stateCurve,
                           top: activeIndex * (itemHeight + itemGap),
                           left: 0,
@@ -474,7 +509,9 @@ class AppShell extends StatelessWidget {
                           child: Container(
                             decoration: BoxDecoration(
                               color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(AppRadius.input),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.input,
+                              ),
                             ),
                           ),
                         ),
@@ -488,6 +525,9 @@ class AppShell extends StatelessWidget {
                               pendingCount: navItems[i].showPendingBadge
                                   ? auth.pendingDriversCount
                                   : 0,
+                              alertCounts: navItems[i].route == '/alerts'
+                                  ? alertCounts
+                                  : null,
                               onTap: () {
                                 if (isDrawer) Navigator.of(context).pop();
                                 context.go(navItems[i].route);
@@ -612,8 +652,33 @@ class _ShellContentArea extends StatefulWidget {
   State<_ShellContentArea> createState() => _ShellContentAreaState();
 }
 
+/// The shell controller is shared by every page that opts into shell
+/// scrolling. Route transitions can briefly leave two pages mounted, so the
+/// controller hands attachment to the newest page instead of allowing two
+/// positions at once (which Scrollbar rejects).
+class _ShellPageScrollController extends ScrollController {
+  @override
+  void attach(ScrollPosition position) {
+    if (positions.any((attached) => identical(attached, position))) {
+      return;
+    }
+    for (final attached in List<ScrollPosition>.from(positions)) {
+      super.detach(attached);
+    }
+    super.attach(position);
+  }
+
+  @override
+  void detach(ScrollPosition position) {
+    // A page that lost the handoff may still call detach when it is disposed.
+    if (positions.any((attached) => identical(attached, position))) {
+      super.detach(position);
+    }
+  }
+}
+
 class _ShellContentAreaState extends State<_ShellContentArea> {
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = _ShellPageScrollController();
   final GlobalKey _listenerKey = GlobalKey();
 
   @override
@@ -629,8 +694,9 @@ class _ShellContentAreaState extends State<_ShellContentArea> {
     if (renderObject is! RenderBox || !renderObject.hasSize) return;
 
     final width = renderObject.size.width;
-    final childWidth =
-        width < AppShell.maxContentWidth ? width : AppShell.maxContentWidth;
+    final childWidth = width < AppShell.maxContentWidth
+        ? width
+        : AppShell.maxContentWidth;
     final gutter = (width - childWidth) / 2;
     final localX = renderObject.globalToLocal(event.position).dx;
 
@@ -668,8 +734,9 @@ class _ShellContentAreaState extends State<_ShellContentArea> {
             controller: _scrollController,
             child: Center(
               child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: AppShell.maxContentWidth),
+                constraints: const BoxConstraints(
+                  maxWidth: AppShell.maxContentWidth,
+                ),
                 child: widget.child,
               ),
             ),
@@ -685,6 +752,7 @@ class _SidebarNavRow extends StatelessWidget {
   final bool isSelected;
   final double height;
   final int pendingCount;
+  final AlertCounts? alertCounts;
   final VoidCallback onTap;
 
   const _SidebarNavRow({
@@ -692,6 +760,7 @@ class _SidebarNavRow extends StatelessWidget {
     required this.isSelected,
     required this.height,
     required this.pendingCount,
+    required this.alertCounts,
     required this.onTap,
   });
 
@@ -720,26 +789,63 @@ class _SidebarNavRow extends StatelessWidget {
                 ),
               ),
               if (pendingCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.s8,
-                    vertical: AppSpacing.s4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.white
-                        : AppColors.primary,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Text(
-                    '$pendingCount',
-                    style: AppTextStyles.micro.copyWith(
-                      color: isSelected ? AppColors.primary : AppColors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                _countBadge(
+                  count: pendingCount,
+                  semanticLabel: '$pendingCount pending drivers',
+                  background: isSelected ? AppColors.white : AppColors.primary,
+                  foreground: isSelected ? AppColors.primary : AppColors.white,
                 ),
+              if (alertCounts != null && alertCounts!.expiringSoon > 0) ...[
+                const SizedBox(width: AppSpacing.s4),
+                _countBadge(
+                  count: alertCounts!.expiringSoon,
+                  semanticLabel: '${alertCounts!.expiringSoon} expiring soon',
+                  background: AppColors.warningTint,
+                  foreground: AppColors.warning,
+                ),
+              ],
+              if (alertCounts != null && alertCounts!.expired > 0) ...[
+                const SizedBox(width: AppSpacing.s4),
+                _countBadge(
+                  count: alertCounts!.expired,
+                  semanticLabel: '${alertCounts!.expired} expired',
+                  background: AppColors.surface,
+                  foreground: AppColors.danger,
+                  border: AppColors.dangerTint,
+                ),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _countBadge({
+    required int count,
+    required String semanticLabel,
+    required Color background,
+    required Color foreground,
+    Color? border,
+  }) {
+    return Semantics(
+      label: semanticLabel,
+      child: Container(
+        key: Key(semanticLabel),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s8,
+          vertical: AppSpacing.s4,
+        ),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadius.input),
+          border: border == null ? null : Border.all(color: border),
+        ),
+        child: Text(
+          '$count',
+          style: AppTextStyles.micro.copyWith(
+            color: foreground,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ),
