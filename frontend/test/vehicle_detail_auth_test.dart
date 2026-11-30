@@ -150,4 +150,93 @@ void main() {
     expect(find.text('Failed to load vehicle'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('driver vehicle screen allows maintenance writes',
+      (tester) async {
+    final client = MockClient((request) async {
+      switch (request.url.path) {
+        case '/api/drivers/me':
+          return _jsonResponse({
+            'id': 7,
+            'userId': 11,
+            'fullName': 'Happy Hogan',
+            'email': 'driver@stark.com',
+            'verificationStatus': 'VERIFIED',
+            'assignedVehicle': {
+              'id': 3,
+              'vehicleNumber': 'DHAKA-GA-11-2233',
+              'brand': 'Toyota',
+              'model': 'Hiace',
+            },
+          });
+        case '/api/vehicles/3':
+          return _jsonResponse({
+            'id': 3,
+            'vehicleNumber': 'DHAKA-GA-11-2233',
+            'brand': 'Toyota',
+            'model': 'Hiace',
+            'company': 'Stark Logistics',
+            'vehicleType': 'VAN',
+            'status': 'ACTIVE',
+            'expiredDocumentCount': 0,
+            'expiringSoonDocumentCount': 0,
+          });
+        case '/api/vehicles/3/documents':
+          return _jsonResponse(<dynamic>[]);
+        case '/api/vehicles/3/maintenance':
+          return _jsonResponse({
+            'content': [
+              {
+                'id': 21,
+                'vehicleId': 3,
+                'vehicleNumber': 'DHAKA-GA-11-2233',
+                'serviceDate': '2026-10-01',
+                'maintenanceType': 'OIL_CHANGE',
+                'cost': 15000.00,
+                'workshop': 'Stark Motors',
+              },
+            ],
+            'page': 0,
+            'size': 10,
+            'totalElements': 1,
+            'totalPages': 1,
+            'first': true,
+            'last': true,
+          });
+        case '/api/vehicles/3/maintenance/summary':
+          return _jsonResponse({
+            'recordCount': 1,
+            'totalCost': 15000.00,
+            'lastServiceDate': '2026-10-01',
+          });
+        default:
+          return http.Response('Not found', 404);
+      }
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: _auth(role: 'DRIVER'),
+        child: MaterialApp(
+          home: Scaffold(body: DriverVehicleScreen(httpClient: client)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Maintenance'));
+    await tester.tap(find.text('Maintenance'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Log Service'), findsOneWidget);
+    expect(find.byTooltip('Edit record'), findsOneWidget);
+    expect(find.byTooltip('Delete record'), findsNothing);
+
+    await tester.ensureVisible(find.text('Log Service'));
+    await tester.tap(find.text('Log Service'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Log Service Record'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

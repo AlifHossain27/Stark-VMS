@@ -73,7 +73,7 @@ public class MaintenanceController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@vehicleSecurityService.canWriteMaintenance(authentication, #vehicleId)")
     public ResponseEntity<MaintenanceResponse> createRecord(
             @PathVariable Long vehicleId,
             @Valid @RequestBody MaintenanceRequest request
@@ -84,7 +84,7 @@ public class MaintenanceController {
     }
 
     @PutMapping("/{recordId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@vehicleSecurityService.canWriteMaintenance(authentication, #vehicleId)")
     public ResponseEntity<MaintenanceResponse> updateRecord(
             @PathVariable Long vehicleId,
             @PathVariable Long recordId,

@@ -75,8 +75,11 @@ public class SecurityConfig {
                         // Dashboard summary: ADMIN only
                         .requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasRole("ADMIN")
 
-                        // Vehicle maintenance: ADMIN, USER, DRIVER (DRIVER checked for assigned ownership)
+                        // Vehicle maintenance: reads for ADMIN, USER, DRIVER; writes for ADMIN and assigned DRIVER
                         .requestMatchers(HttpMethod.GET, "/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasAnyRole("ADMIN", "USER", "DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/vehicles/{vehicleId}/maintenance").hasAnyRole("ADMIN", "DRIVER")
+                        .requestMatchers(HttpMethod.PUT, "/api/vehicles/{vehicleId}/maintenance/{recordId}").hasAnyRole("ADMIN", "DRIVER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/vehicles/{vehicleId}/maintenance/{recordId}").hasRole("ADMIN")
                         .requestMatchers("/api/vehicles/{vehicleId}/maintenance", "/api/vehicles/{vehicleId}/maintenance/**").hasRole("ADMIN")
 
                         // Legacy document alerts: ADMIN only

@@ -37,6 +37,8 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -142,6 +144,7 @@ class MaintenanceControllerTest {
 
     @Test
     void createRecord_admin_returns201() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(true);
         when(maintenanceService.createRecord(eq(1L), any(MaintenanceRequest.class)))
                 .thenReturn(sampleResponse());
 
@@ -184,7 +187,71 @@ class MaintenanceControllerTest {
     }
 
     @Test
+    void createRecord_assignedDriver_returns201() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(true);
+        when(maintenanceService.createRecord(eq(1L), any(MaintenanceRequest.class)))
+                .thenReturn(sampleResponse());
+
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(post("/api/vehicles/1/maintenance")
+                        .with(DRIVER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(10));
+    }
+
+    @Test
+    void createRecord_otherDriver_returns403() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(false);
+
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(post("/api/vehicles/1/maintenance")
+                        .with(DRIVER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        verify(maintenanceService, never()).createRecord(eq(1L), any(MaintenanceRequest.class));
+    }
+
+    @Test
+    void createRecord_unauthenticated_returns401() throws Exception {
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(post("/api/vehicles/1/maintenance")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void updateRecord_admin_returns200() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(true);
         when(maintenanceService.updateRecord(eq(1L), eq(10L), any(MaintenanceRequest.class)))
                 .thenReturn(sampleResponse());
 
@@ -203,6 +270,109 @@ class MaintenanceControllerTest {
                         .content(json))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(10));
+    }
+
+    @Test
+    void updateRecord_assignedDriver_returns200() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(true);
+        when(maintenanceService.updateRecord(eq(1L), eq(10L), any(MaintenanceRequest.class)))
+                .thenReturn(sampleResponse());
+
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(put("/api/vehicles/1/maintenance/10")
+                        .with(DRIVER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10));
+    }
+
+    @Test
+    void updateRecord_otherDriver_returns403() throws Exception {
+        when(vehicleSecurityService.canWriteMaintenance(any(Authentication.class), eq(1L))).thenReturn(false);
+
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(put("/api/vehicles/1/maintenance/10")
+                        .with(DRIVER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        verify(maintenanceService, never()).updateRecord(eq(1L), eq(10L), any(MaintenanceRequest.class));
+    }
+
+    @Test
+    void updateRecord_user_returns403() throws Exception {
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(put("/api/vehicles/1/maintenance/10")
+                        .with(USER_JWT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteRecord_driver_returns403() throws Exception {
+        mockMvc.perform(delete("/api/vehicles/1/maintenance/10").with(DRIVER_JWT))
+                .andExpect(status().isForbidden());
+
+        verify(maintenanceService, never()).deleteRecord(1L, 10L);
+    }
+
+    @Test
+    void updateRecord_unauthenticated_returns401() throws Exception {
+        String json = """
+                {
+                    "serviceDate": "2026-10-28",
+                    "maintenanceType": "OIL_CHANGE",
+                    "cost": 4500.00,
+                    "workshop": "Rahim Workshop"
+                }
+                """;
+
+        mockMvc.perform(put("/api/vehicles/1/maintenance/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deleteRecord_user_returns403() throws Exception {
+        mockMvc.perform(delete("/api/vehicles/1/maintenance/10").with(USER_JWT))
+                .andExpect(status().isForbidden());
+
+        verify(maintenanceService, never()).deleteRecord(1L, 10L);
+    }
+
+    @Test
+    void deleteRecord_unauthenticated_returns401() throws Exception {
+        mockMvc.perform(delete("/api/vehicles/1/maintenance/10"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

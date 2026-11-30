@@ -119,6 +119,7 @@ class _DriverVehicleScreenState extends State<DriverVehicleScreen> {
       child: VehicleDetailView(
         vehicleId: assigned.id,
         readOnly: true,
+        allowMaintenanceWrite: true,
       ),
     );
   }

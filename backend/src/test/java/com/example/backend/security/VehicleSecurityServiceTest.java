@@ -83,6 +83,44 @@ class VehicleSecurityServiceTest {
         assertThat(vehicleSecurityService.canViewPrivateDriverDetails(authentication, 5L)).isFalse();
     }
 
+    @Test
+    void adminCanWriteMaintenance() {
+        User admin = user(1L, "admin@stark.com", Role.ADMIN);
+        Authentication authentication = authenticationFor("admin@stark.com");
+        when(userRepository.findByEmailIgnoreCase("admin@stark.com")).thenReturn(Optional.of(admin));
+
+        assertThat(vehicleSecurityService.canWriteMaintenance(authentication, 5L)).isTrue();
+    }
+
+    @Test
+    void assignedDriverCanWriteMaintenance() {
+        User driverUser = user(7L, "driver@stark.com", Role.DRIVER);
+        Authentication authentication = authenticationFor("driver@stark.com");
+        when(userRepository.findByEmailIgnoreCase("driver@stark.com")).thenReturn(Optional.of(driverUser));
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicleOwnedBy(driverUser)));
+
+        assertThat(vehicleSecurityService.canWriteMaintenance(authentication, 5L)).isTrue();
+    }
+
+    @Test
+    void otherDriverCannotWriteMaintenance() {
+        User otherDriver = user(8L, "other@stark.com", Role.DRIVER);
+        Authentication authentication = authenticationFor("other@stark.com");
+        when(userRepository.findByEmailIgnoreCase("other@stark.com")).thenReturn(Optional.of(otherDriver));
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicleOwnedBy(user(7L, "driver@stark.com", Role.DRIVER))));
+
+        assertThat(vehicleSecurityService.canWriteMaintenance(authentication, 5L)).isFalse();
+    }
+
+    @Test
+    void regularUserCannotWriteMaintenance() {
+        User regularUser = user(9L, "user@stark.com", Role.USER);
+        Authentication authentication = authenticationFor("user@stark.com");
+        when(userRepository.findByEmailIgnoreCase("user@stark.com")).thenReturn(Optional.of(regularUser));
+
+        assertThat(vehicleSecurityService.canWriteMaintenance(authentication, 5L)).isFalse();
+    }
+
     private User user(long id, String email, Role role) {
         User user = new User("Test User", email, "hash", role);
         user.setId(id);

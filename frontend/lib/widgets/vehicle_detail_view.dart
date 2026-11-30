@@ -33,11 +33,13 @@ import '../widgets/upload_field.dart';
 class VehicleDetailView extends StatefulWidget {
   final int vehicleId;
   final bool readOnly;
+  final bool allowMaintenanceWrite;
 
   const VehicleDetailView({
     super.key,
     required this.vehicleId,
     this.readOnly = false,
+    this.allowMaintenanceWrite = false,
   });
 
   @override
@@ -102,12 +104,16 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
 
   // Maintenance SidePanel (Add / Edit)
   void _showMaintenanceSheet({MaintenanceRecord? record}) {
+    // The panel is rendered in the root Navigator overlay, so route-level
+    // providers are not inherited. Pass the provider instance through.
+    final provider = context.read<VehicleDetailProvider>();
     SidePanel.show(
       context: context,
       title: record != null ? 'Edit Maintenance' : 'Log Maintenance Service',
       builder: (ctx) => _MaintenanceFormSheet(
         vehicleId: widget.vehicleId,
         existingRecord: record,
+        provider: provider,
       ),
     );
   }
@@ -170,6 +176,8 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
     final auth = context.watch<AuthProvider>();
     final isAdmin = auth.isAdmin && !widget.readOnly;
     final isUserOnly = auth.isUser;
+    final canWriteMaintenance =
+        isAdmin || (auth.isDriver && widget.allowMaintenanceWrite);
 
     if (provider.isLoadingVehicle && provider.vehicle == null) {
       return const Center(child: SkeletonCard(height: 400));
@@ -456,7 +464,11 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                     case 1:
                       return _buildDocumentsTab(provider, isAdmin);
                     case 2:
-                      return _buildMaintenanceTab(provider, isAdmin);
+                      return _buildMaintenanceTab(
+                        provider,
+                        canWriteMaintenance: canWriteMaintenance,
+                        canDeleteMaintenance: isAdmin,
+                      );
                     default:
                       return const SizedBox.shrink();
                   }
@@ -846,7 +858,11 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
   // ---------------------------------------------------------------------------
   // TAB 3: MAINTENANCE
   // ---------------------------------------------------------------------------
-  Widget _buildMaintenanceTab(VehicleDetailProvider provider, bool isAdmin) {
+  Widget _buildMaintenanceTab(
+    VehicleDetailProvider provider, {
+    required bool canWriteMaintenance,
+    required bool canDeleteMaintenance,
+  }) {
     final summary = provider.maintenanceSummary;
 
     return Column(
@@ -909,7 +925,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Maintenance History', style: AppTextStyles.h2),
-            if (isAdmin)
+            if (canWriteMaintenance)
               ElevatedButton.icon(
                 onPressed: () => _showMaintenanceSheet(),
                 icon: const Icon(Icons.add, size: 16),
@@ -939,8 +955,10 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
             icon: Icons.car_repair_outlined,
             title: 'No maintenance records found',
             message: 'Regular service, oil changes, tire rotations and repairs will appear here.',
-            actionLabel: isAdmin ? 'Log First Service' : null,
-            onAction: isAdmin ? () => _showMaintenanceSheet() : null,
+            actionLabel: canWriteMaintenance ? 'Log First Service' : null,
+            onAction: canWriteMaintenance
+                ? () => _showMaintenanceSheet()
+                : null,
           )
         else ...[
           LayoutBuilder(
@@ -1034,7 +1052,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                               mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                if (isAdmin) ...[
+                                if (canWriteMaintenance)
                                   IconButton(
                                     icon: const Icon(
                                       Icons.edit_outlined,
@@ -1044,6 +1062,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                                         _showMaintenanceSheet(record: rec),
                                     tooltip: 'Edit record',
                                   ),
+                                if (canDeleteMaintenance)
                                   IconButton(
                                     icon: const Icon(
                                       Icons.delete_outline,
@@ -1054,7 +1073,6 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                                         _handleDeleteMaintenance(rec),
                                     tooltip: 'Delete record',
                                   ),
-                                ],
                               ],
                             ),
                           ),
@@ -1595,8 +1613,13 @@ class _DocumentFormSheetState extends State<_DocumentFormSheet> {
 class _MaintenanceFormSheet extends StatefulWidget {
   final int vehicleId;
   final MaintenanceRecord? existingRecord;
+  final VehicleDetailProvider provider;
 
-  const _MaintenanceFormSheet({required this.vehicleId, this.existingRecord});
+  const _MaintenanceFormSheet({
+    required this.vehicleId,
+    this.existingRecord,
+    required this.provider,
+  });
 
   bool get isEditing => existingRecord != null;
 
@@ -1611,20 +1634,16 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
   final _workshopController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String _selectedType = 'SCHEDULED_SERVICE';
+  String _selectedType = 'ROUTINE_SERVICE';
   bool _isSaving = false;
 
   static const List<String> _types = [
-    'SCHEDULED_SERVICE',
+    'ROUTINE_SERVICE',
+    'REPAIR',
+    'INSPECTION',
     'OIL_CHANGE',
     'TIRE_REPLACEMENT',
-    'BRAKE_SERVICE',
-    'BATTERY_REPLACEMENT',
-    'ENGINE_REPAIR',
-    'TRANSMISSION_REPAIR',
-    'ELECTRICAL_REPAIR',
-    'BODY_WORK',
-    'INSPECTION',
+    'BATTERY',
     'OTHER',
   ];
 
@@ -1667,7 +1686,7 @@ class _MaintenanceFormSheetState extends State<_MaintenanceFormSheet> {
     }
 
     setState(() => _isSaving = true);
-    final provider = context.read<VehicleDetailProvider>();
+    final provider = widget.provider;
 
     bool success;
     if (widget.isEditing) {

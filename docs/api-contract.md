@@ -10,9 +10,9 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 **Public endpoints:** `POST /api/auth/register`, `POST /api/auth/login`, and the health endpoint. Everything else requires a valid token.
 
 ### Roles
-- `ADMIN`: full access. Only admins create, update or delete vehicles, documents, maintenance records and drivers, and only admins verify drivers.
+- `ADMIN`: full access. Only admins create, update or delete vehicles, documents and drivers, delete maintenance records, and verify drivers.
 - `USER`: read-only on vehicles, documents and maintenance; no dashboard or alerts.
-- `DRIVER`: manages their own driver profile; read-only access to the one vehicle assigned to them (its details, documents and maintenance), and read-only compliance alerts for their own license and that vehicle's documents.
+- `DRIVER`: manages their own driver profile; read-only access to the one vehicle assigned to them (its details and documents), can add and edit maintenance records for that vehicle, and has read-only compliance alerts for their own license and that vehicle's documents.
 
 ### Permission matrix
 "assigned" means the vehicle currently assigned to the calling driver; any other vehicle returns 403 `ACCESS_DENIED`.
@@ -26,7 +26,8 @@ Protected endpoints require `Authorization: Bearer <accessToken>`.
 | `GET /api/vehicles/{id}/documents`, `.../documents/{docId}` | yes | yes | assigned only |
 | `POST`, `PUT`, `DELETE` on `/api/vehicles/{id}/documents` | yes | no | no |
 | `GET /api/vehicles/{id}/maintenance` (list, one, summary) | yes | yes | assigned only |
-| `POST`, `PUT`, `DELETE` on `/api/vehicles/{id}/maintenance` | yes | no | no |
+| `POST`, `PUT` on `/api/vehicles/{id}/maintenance` | yes | no | assigned only |
+| `DELETE` on `/api/vehicles/{id}/maintenance` | yes | no | no |
 | `GET /api/documents/alerts` | yes | no | no |
 | `GET /api/alerts`, `GET /api/alerts/counts` | yes | no | own license + assigned vehicle only |
 | `GET /api/dashboard/summary` | yes | no | no |
@@ -500,10 +501,10 @@ Returns sidebar counts for the unified compliance alerts. Uses the same expiry r
 Maintenance records are the **service history** of a vehicle: a log of work that has already been done. They do not schedule future work.
 
 Rules:
-- Only an ADMIN creates, edits or deletes records. USER, and the DRIVER assigned to the vehicle, can read them.
+- An ADMIN or the DRIVER assigned to the vehicle can create and edit records. Only an ADMIN deletes records. USER is read-only. A DRIVER writing to any other vehicle gets 403 `ACCESS_DENIED`.
 - Records never change the vehicle's `status` automatically, and the vehicle's status never blocks adding a record (records can be added for `ACTIVE`, `MAINTENANCE` and `INACTIVE` vehicles). The admin sets the status separately with `PATCH /api/vehicles/{id}/status` or the vehicle form.
 - `serviceDate` is the date the work was done, so it cannot be in the future.
-- An admin may edit a record to correct mistakes.
+- An admin or the assigned driver may edit a record to correct mistakes.
 - Deleting a vehicle deletes its records.
 
 ### Maintenance record object
@@ -533,10 +534,10 @@ Sortable: `serviceDate`, `cost`, `maintenanceType`, `createdAt`. Default `servic
 ### GET /api/vehicles/{vehicleId}/maintenance/{recordId} — ADMIN, USER, DRIVER (assigned only)
 - **200**, **401**, **403**, **404**
 
-### POST /api/vehicles/{vehicleId}/maintenance — ADMIN
+### POST /api/vehicles/{vehicleId}/maintenance — ADMIN, DRIVER (assigned only)
 - **201** (`Location` header), **400**, **401**, **403**, **404**
 
-### PUT /api/vehicles/{vehicleId}/maintenance/{recordId} — ADMIN
+### PUT /api/vehicles/{vehicleId}/maintenance/{recordId} — ADMIN, DRIVER (assigned only)
 - **200**, **400**, **401**, **403**, **404**
 
 ### DELETE /api/vehicles/{vehicleId}/maintenance/{recordId} — ADMIN
@@ -602,7 +603,7 @@ Allowed origins come from env var `CORS_ALLOWED_ORIGINS` (comma-separated). Allo
 2. A driver cannot submit the profile without a profile picture, a driving license document (PDF, JPEG or PNG), date of birth (18+), address, phone and a unique license number; both files upload from Flutter and their URLs are stored.
 3. After submission the driver sees "pending verification". The admin sees pending drivers, can open all their data including the license document, and verify or reject with a reason; a rejected driver sees the reason, can edit and resubmit.
 4. A verified driver can edit phone, address, picture, license expiry date and license document; changing the full name, date of birth or license number is rejected with `PROFILE_LOCKED`. Renewing the license keeps the driver verified.
-5. USER and DRIVER cannot create, update or delete vehicles, documents or maintenance (403 from the API, controls hidden in the UI). A DRIVER can read only their assigned vehicle; any other vehicle returns 403.
+5. USER cannot create, update or delete vehicles, documents or maintenance (403 from the API, controls hidden in the UI). A DRIVER cannot change vehicles or documents, but can add and edit maintenance records on their assigned vehicle; only an ADMIN deletes maintenance records. A DRIVER can read only their assigned vehicle; any other vehicle returns 403.
 6. The admin's add/edit vehicle form has a driver dropdown of verified drivers plus "None"; assignment rule violations show clear messages.
 7. Deleting a user or driver revokes access immediately (the next request returns 401).
 8. The license document is visible only to the admin and the driver themselves: it never appears in vehicle responses, the verified-drivers dropdown, or any response to a USER.
@@ -610,7 +611,7 @@ Allowed origins come from env var `CORS_ALLOWED_ORIGINS` (comma-separated). Allo
 ### Assignment 2
 1. **Documents:** an admin uploads a PDF/JPEG/PNG (max 5 MB) from Flutter with a type and expiry date; the URL is saved and the file opens from the list. A second document of the same named type is rejected.
 2. **Expiry tracking:** each document and driver license shows an EXPIRED / EXPIRING_SOON / VALID badge; vehicle rows show counts; the alerts list includes both expired and soon-expiring vehicle documents and driver licenses.
-3. **Maintenance:** an admin adds, edits and deletes records; invalid cost or a future date is rejected. USER and DRIVER (own vehicle) can read them. Adding a record does not change the vehicle's status.
+3. **Maintenance:** an admin or the assigned driver adds and edits records; only an admin deletes them. Invalid cost or a future date is rejected. USER and DRIVER (own vehicle) can read them. Adding a record does not change the vehicle's status.
 4. **History:** each vehicle has a paged history, newest first, with total cost and last service date.
 5. **Status:** admin changes status from the UI; `INACTIVE` clears the driver.
 6. **Search:** typing finds vehicles by vehicle number (and brand, model, company), case-insensitively, debounced.

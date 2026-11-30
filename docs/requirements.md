@@ -16,13 +16,13 @@ Flutter Web (frontend), Java + Spring Boot (backend), SQL database, REST APIs, G
 |---|---|---|
 | ADMIN | Seeded from env (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) | Everything: create/update/delete vehicles, documents, maintenance and drivers; verify or reject drivers; dashboard and compliance alerts (documents and driver licenses); see all data |
 | USER | Registers without the driver checkbox | Read-only: vehicle list and details, documents, maintenance history. No dashboard, no alerts |
-| DRIVER | Registers with the driver checkbox | Manage own driver profile; read-only access to the one vehicle assigned to them (details, documents, maintenance) and compliance alerts for their own license and that vehicle |
+| DRIVER | Registers with the driver checkbox | Manage own driver profile; read-only access to the one vehicle assigned to them (details and documents), add/edit that vehicle's maintenance records, and read compliance alerts for their own license and that vehicle |
 
 The full endpoint-by-role matrix is in `docs/api-contract.md` and is the source of truth. Rules:
 - Authorization is enforced on the backend for every endpoint; the UI only reflects it.
 - The user's current role is read from the database on each request (a deleted or disabled user gets 401 immediately).
-- Resource ownership: a DRIVER can only read the vehicle assigned to them, and only their own profile.
-- Only an admin can change a vehicle (including its driver), documents and maintenance, and only an admin verifies drivers.
+- Resource ownership: a DRIVER can only read the details and documents of the vehicle assigned to them, can add/edit maintenance records for that vehicle, and can only update their own profile.
+- Only an admin can change a vehicle (including its driver) and documents. An admin and the assigned driver can add/edit maintenance records; only an admin deletes them. Only an admin verifies drivers.
 - Every role and permission has a backend test (allowed and denied cases).
 
 ## Registration and onboarding flow
@@ -86,7 +86,7 @@ Objective: extend the core VMS into a more realistic fleet-management product by
 
 1. **Vehicle Document Upload:** Registration, Tax Token, Insurance, Fitness Certificate and other relevant documents, uploaded from Flutter to UploadThing, URL stored in the database (admin uploads).
 2. **Expiry Tracking:** expiry dates; EXPIRED / EXPIRING_SOON / VALID indicators per document and driver license and counts on vehicles; unified alerts list across vehicle documents and driver licenses (admin sees all), with a driver-scoped view for their own license and assigned vehicle.
-3. **Vehicle Maintenance Management:** service date, type, cost, workshop/vendor and notes (admin writes). See "How maintenance works" below.
+3. **Vehicle Maintenance Management:** service date, type, cost, workshop/vendor and notes (admin and assigned driver write). See "How maintenance works" below.
 4. **Maintenance History:** previous records per vehicle, paged, newest first, with total cost and last service date (admin, user, and the assigned driver can read).
 5. **Vehicle Status Management:** ACTIVE, INACTIVE, MAINTENANCE; admin changes status; INACTIVE clears the driver.
 6. **Vehicle Search:** primarily by vehicle number, also brand, model and company; case-insensitive; debounced in the UI.
@@ -98,14 +98,14 @@ Objective: extend the core VMS into a more realistic fleet-management product by
 ### How maintenance works
 Maintenance is the **service history** of a vehicle: a log of work that has already been done. It records what happened; it does not schedule future work.
 
-**Who:** an ADMIN adds, edits and deletes records. The DRIVER assigned to the vehicle can read them (history, summary).
+**Who:** an ADMIN and the DRIVER assigned to the vehicle add and edit records. Only an ADMIN deletes records. USER is read-only; the assigned DRIVER can also read the history and summary.
 
 **A record** has: service date (when the work was done, never in the future), type (routine service, repair, inspection, oil change, tire replacement, battery, other), cost (BDT, 2 decimals, 0 or more), workshop or vendor (required) and notes (optional).
 
 **Typical flow**
 1. A vehicle needs service. The admin sets its status to `MAINTENANCE` (vehicle form or the quick status control). The dashboard's "under maintenance" count includes it.
-2. The work is done. The admin opens the vehicle's Maintenance tab and adds a record with the date, type, cost, workshop and notes.
-3. After saving, if the vehicle is still `MAINTENANCE`, the UI offers "Mark vehicle as Active". This is a separate, explicit action (the normal status change); saving a record never changes the status by itself.
+2. The work is done. The admin or the assigned driver opens the vehicle's Maintenance tab and adds a record with the date, type, cost, workshop and notes.
+3. After saving, if the vehicle is still `MAINTENANCE`, the UI offers "Mark vehicle as Active" to an admin. This is a separate, explicit action (the normal status change); saving a record never changes the status by itself.
 4. The Maintenance tab shows the history newest first, with filters (type, date range) and a summary: number of records, total cost and last service date.
 5. The dashboard shows maintenance counts and costs: records this month, cost this month, total cost, the last 6 months and the 5 most recent records.
 

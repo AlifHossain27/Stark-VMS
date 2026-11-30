@@ -75,7 +75,7 @@ class MaintenanceApiService {
     ApiClient.throwForResponse(response);
   }
 
-  /// POST /api/vehicles/{vehicleId}/maintenance (ADMIN)
+  /// POST /api/vehicles/{vehicleId}/maintenance (ADMIN, DRIVER assigned only)
   Future<MaintenanceRecord> create(
     int vehicleId,
     Map<String, dynamic> data,
@@ -89,7 +89,7 @@ class MaintenanceApiService {
     ApiClient.throwForResponse(response);
   }
 
-  /// PUT /api/vehicles/{vehicleId}/maintenance/{id} (ADMIN)
+  /// PUT /api/vehicles/{vehicleId}/maintenance/{id} (ADMIN, DRIVER assigned only)
   Future<MaintenanceRecord> update(
     int vehicleId,
     int id,

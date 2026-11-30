@@ -61,6 +61,64 @@ class _RecordingDocumentApiService extends DocumentApiService {
   }
 }
 
+class _RecordingMaintenanceApiService extends MaintenanceApiService {
+  _RecordingMaintenanceApiService(this.records, this.summary);
+
+  final List<MaintenanceRecord> records;
+  final MaintenanceSummary summary;
+  final List<Map<String, dynamic>> createPayloads = [];
+  final List<Map<String, dynamic>> updatePayloads = [];
+  final List<int> deletedIds = [];
+
+  @override
+  Future<PageResponse<MaintenanceRecord>> getMaintenanceRecords(
+    int vehicleId, {
+    String? maintenanceType,
+    String? from,
+    String? to,
+    int page = 0,
+    int size = 10,
+    String sort = 'serviceDate,desc',
+  }) async {
+    return PageResponse<MaintenanceRecord>(
+      content: records,
+      page: page,
+      size: size,
+      totalElements: records.length,
+      totalPages: 1,
+      first: true,
+      last: true,
+    );
+  }
+
+  @override
+  Future<MaintenanceSummary> getSummary(int vehicleId) async => summary;
+
+  @override
+  Future<MaintenanceRecord> create(
+    int vehicleId,
+    Map<String, dynamic> data,
+  ) async {
+    createPayloads.add(Map<String, dynamic>.from(data));
+    return records.first;
+  }
+
+  @override
+  Future<MaintenanceRecord> update(
+    int vehicleId,
+    int id,
+    Map<String, dynamic> data,
+  ) async {
+    updatePayloads.add(Map<String, dynamic>.from(data));
+    return records.firstWhere((record) => record.id == id);
+  }
+
+  @override
+  Future<void> delete(int vehicleId, int id) async {
+    deletedIds.add(id);
+  }
+}
+
 class _FakeMaintenanceApiService extends MaintenanceApiService {
   _FakeMaintenanceApiService(this.records, this.summary);
 
@@ -157,6 +215,7 @@ VehicleDetailProvider _provider({
 Widget _createApp({
   required VehicleDetailProvider provider,
   required String role,
+  bool allowMaintenanceWrite = false,
 }) {
   final auth = AuthProvider();
   auth.setSessionForTest(
@@ -181,7 +240,10 @@ Widget _createApp({
             builder: (context, state) =>
                 ChangeNotifierProvider<VehicleDetailProvider>.value(
                   value: provider,
-                  child: const VehicleDetailView(vehicleId: 12),
+                  child: VehicleDetailView(
+                    vehicleId: 12,
+                    allowMaintenanceWrite: allowMaintenanceWrite,
+                  ),
                 ),
           ),
         ],
@@ -363,6 +425,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('VEHICLE ID'), findsOneWidget);
     expect(find.text('Stark Motors'), findsNothing);
+  });
+
+  testWidgets('assigned driver can add and edit maintenance records', (
+    tester,
+  ) async {
+    const record = MaintenanceRecord(
+      id: 21,
+      vehicleId: 12,
+      vehicleNumber: 'DHAKA-GA-11-2233',
+      serviceDate: '2026-10-01',
+      maintenanceType: 'OIL_CHANGE',
+      cost: 15000,
+      workshop: 'Stark Motors',
+    );
+    final maintenanceService = _RecordingMaintenanceApiService(
+      const [record],
+      const MaintenanceSummary(
+        recordCount: 1,
+        totalCost: 15000,
+        lastServiceDate: '2026-10-01',
+      ),
+    );
+    final provider = VehicleDetailProvider(
+      vehicleService: _FakeVehicleApiService(_richVehicle()),
+      documentService: _FakeDocumentApiService(const []),
+      maintenanceService: maintenanceService,
+    );
+
+    await tester.pumpWidget(
+      _createApp(
+        provider: provider,
+        role: 'DRIVER',
+        allowMaintenanceWrite: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Maintenance'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Log Service'), findsOneWidget);
+    expect(find.byTooltip('Edit record'), findsOneWidget);
+    expect(find.byTooltip('Delete record'), findsNothing);
+
+    await tester.ensureVisible(find.text('Log Service'));
+    await tester.tap(find.text('Log Service'));
+    await tester.pumpAndSettle();
+
+    final costField = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.hintText == '0.00',
+    );
+    final workshopField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'e.g. Navana Toyota Service Center',
+    );
+    await tester.ensureVisible(costField);
+    await tester.enterText(costField, '2500.00');
+    await tester.ensureVisible(workshopField);
+    await tester.enterText(workshopField, 'Happy Garage');
+    await tester.ensureVisible(find.text('Log Service Record'));
+    await tester.tap(find.text('Log Service Record'));
+    await tester.pumpAndSettle();
+
+    expect(maintenanceService.createPayloads, hasLength(1));
+    expect(maintenanceService.createPayloads.first['cost'], 2500.0);
+    expect(maintenanceService.createPayloads.first['workshop'], 'Happy Garage');
+
+    await tester.ensureVisible(find.byTooltip('Edit record'));
+    await tester.tap(find.byTooltip('Edit record'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(workshopField);
+    await tester.enterText(workshopField, 'Updated Garage');
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(maintenanceService.updatePayloads, hasLength(1));
+    expect(
+      maintenanceService.updatePayloads.first['workshop'],
+      'Updated Garage',
+    );
+    expect(maintenanceService.deletedIds, isEmpty);
   });
 
   testWidgets(
