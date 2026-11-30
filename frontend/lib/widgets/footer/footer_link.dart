@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -22,62 +23,55 @@ class _FooterLinkState extends State<FooterLink> {
   bool _isHovered = false;
   bool _isFocused = false;
 
-  void _handleTap() {
-    if (widget.item.isSoon) return;
-
+  Future<void> _handleTap() async {
     if (widget.item.route != null) {
       context.go(widget.item.route!);
       return;
     }
 
-    if (widget.item.externalUrl != null && mounted) {
-      AppToast.info(
+    final url = widget.item.externalUrl;
+    if (url == null) return;
+
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      AppToast.error(
         context,
-        widget.item.externalUrl!,
-        title: 'External link',
+        'This link is invalid.',
+        title: 'Link unavailable',
+      );
+      return;
+    }
+
+    // externalApplication opens the URL in a new browser tab on the web.
+    final launched = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      AppToast.error(
+        context,
+        'Could not open the link in a new tab.',
+        title: 'Link unavailable',
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isSoon = widget.item.isSoon;
+    // Informational labels (shipped features with no public route) are plain
+    // text, not tappable links.
+    final hasAction =
+        widget.item.route != null || widget.item.externalUrl != null;
 
-    if (isSoon) {
+    if (!hasAction) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                widget.item.label,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.onDarkSubtle,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.s8),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.s4,
-                vertical: AppSpacing.s4,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.white.withAlpha(16),
-                borderRadius: BorderRadius.circular(AppRadius.input),
-                border: Border.all(color: AppColors.white.withAlpha(24)),
-              ),
-              child: Text(
-                'Soon',
-                style: AppTextStyles.micro.copyWith(
-                  color: AppColors.onDarkSubtle,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+        child: Text(
+          widget.item.label,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: AppColors.onDarkSubtle,
+          ),
         ),
       );
     }

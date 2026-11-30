@@ -51,7 +51,7 @@ void main() {
       expect(find.text('Never miss an expiry'), findsOneWidget);
       expect(find.text('One place for your fleet'), findsOneWidget);
 
-      // 4. Features Section (6 features, 5 coming soon)
+      // 4. Features Section (all 6 shipped features are active)
       expect(find.text('Vehicle Registry'), findsOneWidget);
       expect(find.text('Documents & Expiry Tracking'), findsOneWidget);
       expect(find.text('Maintenance History'), findsWidgets);
@@ -59,8 +59,9 @@ void main() {
       expect(find.text('Driver Assignment'), findsWidgets);
       expect(find.text('Search & Server Filters'), findsOneWidget);
       expect(find.text('Dashboard Insights'), findsOneWidget);
-      expect(find.text('Coming soon'), findsNWidgets(5));
-      expect(find.text('Active'), findsWidgets);
+      expect(find.text('Coming soon'), findsNothing);
+      // Six cards plus the hero preview's "System Sync: Active" tile.
+      expect(find.text('Active'), findsNWidgets(7));
 
       // 5. How It Works Section (3 steps)
       expect(find.text('Register vehicles'), findsOneWidget);
@@ -70,9 +71,10 @@ void main() {
       // 6. CTA Banner
       expect(find.text('Ready to Streamline Your Fleet Operations?'), findsOneWidget);
 
-      // 7. Footer
+      // 7. Footer (no back-to-top link; it is a floating page control)
       expect(find.textContaining('Stark Group VMS'), findsWidgets);
-      expect(find.text('Back to top'), findsOneWidget);
+      expect(find.text('Back to top'), findsNothing);
+      expect(find.byTooltip('Back to top'), findsNothing);
 
       // 8. No authenticated feature is reachable from the public landing page.
       expect(find.text('Open Dashboard'), findsNothing);
@@ -106,6 +108,29 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
       await tester.pumpAndSettle();
       expect(find.text('Sign in to your account'), findsOneWidget);
+    });
+
+    testWidgets('floating back-to-top appears after scrolling and returns to top', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      AppRouter.router.go('/');
+      await tester.pumpWidget(createLandingTestWidget());
+      await tester.pumpAndSettle();
+
+      // Hidden at the top of the page.
+      expect(find.byTooltip('Back to top'), findsNothing);
+
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Back to top'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back to top'));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Back to top'), findsNothing);
     });
   });
 }

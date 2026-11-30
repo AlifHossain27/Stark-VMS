@@ -57,6 +57,45 @@ class _LandingScreenState extends State<LandingScreen> {
     }
   }
 
+  void _scrollToTop() {
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Floating control rendered in the root Stack so it stays anchored to the
+  /// viewport while the page content scrolls beneath it.
+  Widget _buildBackToTopButton() {
+    return Tooltip(
+      key: const ValueKey('back-to-top'),
+      message: 'Back to top',
+      child: Semantics(
+        label: 'Scroll back to the top of the page',
+        button: true,
+        child: InkWell(
+          onTap: _scrollToTop,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: AppSpacing.s48,
+            height: AppSpacing.s48,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+              boxShadow: AppShadows.cardHover,
+            ),
+            child: const Icon(
+              Icons.arrow_upward_rounded,
+              color: AppColors.white,
+              size: 22,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
@@ -90,15 +129,7 @@ class _LandingScreenState extends State<LandingScreen> {
                 _buildCtaBanner(context),
 
                 // 6. Modern Polished Footer
-                SiteFooter(
-                  onBackToTop: () {
-                    _scrollController.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOutCubic,
-                    );
-                  },
-                ),
+                const SiteFooter(),
               ],
             ),
           ),
@@ -112,6 +143,27 @@ class _LandingScreenState extends State<LandingScreen> {
               isScrolled: _isScrolled,
               onScrollToFeatures: () => _scrollToKey(_featuresKey),
               onScrollToHowItWorks: () => _scrollToKey(_howItWorksKey),
+            ),
+          ),
+
+          // Floating back-to-top control, shown only after a small scroll.
+          Positioned(
+            right: isDesktop ? AppSpacing.s32 : AppSpacing.s16,
+            bottom: isDesktop ? AppSpacing.s32 : AppSpacing.s16,
+            child: AnimatedSwitcher(
+              duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: _isScrolled
+                  ? _buildBackToTopButton()
+                  : const SizedBox.shrink(key: ValueKey('back-to-top-hidden')),
             ),
           ),
         ],
@@ -416,31 +468,31 @@ class _LandingScreenState extends State<LandingScreen> {
         title: 'Documents & Expiry Tracking',
         description: 'Upload and monitor registration, tax token, insurance, and fitness certificates with renewal badges.',
         icon: Icons.document_scanner_outlined,
-        isComingSoon: true,
+        isComingSoon: false,
       ),
       const FeatureCard(
         title: 'Maintenance History',
         description: 'Track complete maintenance records, workshop costs, scheduled servicing, and part replacements.',
         icon: Icons.car_repair_outlined,
-        isComingSoon: true,
+        isComingSoon: false,
       ),
       const FeatureCard(
         title: 'Driver Assignment',
         description: 'Assign certified drivers to fleet vehicles with active status monitoring and driver profiles.',
         icon: Icons.badge_outlined,
-        isComingSoon: true,
+        isComingSoon: false,
       ),
       const FeatureCard(
         title: 'Search & Server Filters',
         description: 'Instantly find vehicles by registration number, type, brand, and sort server-side across thousands of assets.',
         icon: Icons.search_rounded,
-        isComingSoon: true,
+        isComingSoon: false,
       ),
       const FeatureCard(
         title: 'Dashboard Insights',
         description: 'Visual analytics on fleet availability, vehicles under maintenance, and immediate operational statistics.',
         icon: Icons.bar_chart_rounded,
-        isComingSoon: true,
+        isComingSoon: false,
       ),
     ];
 

@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/config/links.dart';
 import 'package:frontend/theme/app_theme.dart';
-import 'package:frontend/widgets/footer/back_to_top_button.dart';
 import 'package:frontend/widgets/footer/site_footer.dart';
 import 'package:go_router/go_router.dart';
 
-Widget createFooterTestWidget({
-  VoidCallback? onBackToTop,
-  Size size = const Size(1280, 800),
-}) {
+Widget createFooterTestWidget() {
   final router = GoRouter(
     initialLocation: '/',
     routes: [
       GoRoute(
         path: '/',
         builder: (context, state) => Scaffold(
-          body: SingleChildScrollView(
-            child: SiteFooter(onBackToTop: onBackToTop),
+          body: const SingleChildScrollView(
+            child: SiteFooter(),
           ),
         ),
       ),
@@ -39,7 +37,7 @@ Widget createFooterTestWidget({
 
 void main() {
   group('SiteFooter', () {
-    testWidgets('renders all 4 columns, links, soon badges, and copyright on desktop', (tester) async {
+    testWidgets('renders all 4 columns, links, and copyright on desktop', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -66,25 +64,25 @@ void main() {
       expect(find.text('Vehicles'), findsNothing);
       expect(find.text('Register Vehicle'), findsNothing);
 
-      // 3. Features Column with Soon Badges
+      // 3. Features Column (shipped features, no "Soon" badges)
       expect(find.text('FEATURES'), findsOneWidget);
       expect(find.text('Documents & Expiry'), findsOneWidget);
       expect(find.text('Maintenance History'), findsOneWidget);
       expect(find.text('Driver Assignment'), findsOneWidget);
-      expect(find.text('Soon'), findsNWidgets(3));
+      expect(find.text('Soon'), findsNothing);
 
       // 4. Resources Column
       expect(find.text('RESOURCES'), findsOneWidget);
       expect(find.text('About this project'), findsOneWidget);
       expect(find.text('GitHub Repository'), findsOneWidget);
 
-      // 5. Bottom Bar
+      // 5. Bottom Bar (scroll-to-top is a floating page control, not a footer link)
       final year = DateTime.now().year;
       expect(find.textContaining('© $year Stark Group VMS'), findsOneWidget);
-      expect(find.text('Back to top'), findsOneWidget);
+      expect(find.text('Back to top'), findsNothing);
     });
 
-    testWidgets('Soon items do not navigate or invoke actions when tapped', (tester) async {
+    testWidgets('feature labels do not navigate when tapped', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -92,7 +90,7 @@ void main() {
       await tester.pumpWidget(createFooterTestWidget());
       await tester.pumpAndSettle();
 
-      // Tap on a Soon item (Documents & Expiry)
+      // Feature labels are informational, not links.
       await tester.tap(find.text('Documents & Expiry'));
       await tester.pumpAndSettle();
 
@@ -100,22 +98,34 @@ void main() {
       expect(find.text('STARK VMS'), findsOneWidget);
     });
 
-    testWidgets('Back to top button triggers callback', (tester) async {
-      bool scrolledToTop = false;
-
+    testWidgets('external links open in a new browser tab', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(createFooterTestWidget(
-        onBackToTop: () => scrolledToTop = true,
-      ));
+      final launchedUrls = <String>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'launch') {
+          launchedUrls.add(call.arguments['url'] as String);
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      await tester.pumpWidget(createFooterTestWidget());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(BackToTopButton));
+      await tester.tap(find.text('GitHub Repository'));
       await tester.pumpAndSettle();
 
-      expect(scrolledToTop, isTrue);
+      expect(launchedUrls, contains(ProjectLinks.githubUrl));
+      // The URL is no longer shown as an in-app toast.
+      expect(find.text(ProjectLinks.githubUrl), findsNothing);
     });
 
     testWidgets('navigates to register from Create account link', (tester) async {
@@ -170,7 +180,7 @@ void main() {
       expect(find.text('GET STARTED'), findsOneWidget);
       expect(find.text('FEATURES'), findsOneWidget);
       expect(find.text('RESOURCES'), findsOneWidget);
-      expect(find.text('Back to top'), findsOneWidget);
+      expect(find.text('Back to top'), findsNothing);
     });
   });
 }

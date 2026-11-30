@@ -5,14 +5,12 @@ class FooterLinkItem {
   final String label;
   final String? route;
   final String? externalUrl;
-  final bool isSoon;
   final IconData? icon;
 
   const FooterLinkItem({
     required this.label,
     this.route,
     this.externalUrl,
-    this.isSoon = false,
     this.icon,
   });
 }
@@ -42,20 +40,19 @@ class FooterLinkData {
     ];
   }
 
+  // Shipped features are listed as informational labels: the public footer
+  // never exposes authenticated routes.
   static const List<FooterLinkItem> featureLinks = [
     FooterLinkItem(
       label: 'Documents & Expiry',
-      isSoon: true,
       icon: Icons.document_scanner_outlined,
     ),
     FooterLinkItem(
       label: 'Maintenance History',
-      isSoon: true,
       icon: Icons.car_repair_outlined,
     ),
     FooterLinkItem(
       label: 'Driver Assignment',
-      isSoon: true,
       icon: Icons.badge_outlined,
     ),
   ];

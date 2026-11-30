@@ -4,26 +4,19 @@ import 'package:go_router/go_router.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
-import 'back_to_top_button.dart';
 import 'footer_link_data.dart';
 import 'footer_link_group.dart';
 
 /// Site footer: Deep Blue surface with white text
 /// ("Deep Blue: sidebar, top navigation, footer").
 class SiteFooter extends StatelessWidget {
-  final VoidCallback? onBackToTop;
-
-  const SiteFooter({
-    super.key,
-    this.onBackToTop,
-  });
+  const SiteFooter({super.key});
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 1024;
     final isTablet = screenWidth >= 600 && screenWidth < 1024;
-    final isMobile = screenWidth < 600;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final productLinks = FooterLinkData.getProductLinks();
@@ -77,7 +70,7 @@ class SiteFooter extends StatelessWidget {
                   const SizedBox(height: AppSpacing.s24),
 
                   // 3. Bottom Bar
-                  _buildBottomBar(isMobile),
+                  _buildBottomBar(),
                 ],
               ),
             ),
@@ -263,33 +256,15 @@ class SiteFooter extends StatelessWidget {
     );
   }
 
-  Widget _buildBottomBar(bool isMobile) {
+  Widget _buildBottomBar() {
     final year = DateTime.now().year;
-    final copyrightText = '© $year Stark Group VMS.';
 
-    if (isMobile) {
-      return Column(
-        children: [
-          Text(
-            copyrightText,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.label.copyWith(color: AppColors.onDarkSubtle),
-          ),
-          const SizedBox(height: AppSpacing.s12),
-          BackToTopButton(onPressed: onBackToTop),
-        ],
-      );
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          copyrightText,
-          style: AppTextStyles.label.copyWith(color: AppColors.onDarkSubtle),
-        ),
-        BackToTopButton(onPressed: onBackToTop),
-      ],
+    return Center(
+      child: Text(
+        '© $year Stark Group VMS.',
+        textAlign: TextAlign.center,
+        style: AppTextStyles.label.copyWith(color: AppColors.onDarkSubtle),
+      ),
     );
   }
 }
