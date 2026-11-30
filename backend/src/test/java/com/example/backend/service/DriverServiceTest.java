@@ -125,23 +125,52 @@ class DriverServiceTest {
     }
 
     @Test
-    void updateMe_verifiedDriverReplacingLicenseDocument_shouldThrowProfileLocked() {
+    void updateMe_verifiedDriverCanRenewLicense_shouldKeepVerifiedAndReplaceDocument() {
+        User user = driverUser();
+        Driver driver = driver(user, VerificationStatus.VERIFIED);
+        driver.setLicenseDocumentUrl("https://utfs.io/f/oldLicenseKey");
+        driver.setLicenseDocumentKey("oldLicenseKey");
+        UUID uploadId = UUID.randomUUID();
+        LocalDate newExpiry = LocalDate.of(2032, 6, 30);
+
+        when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(driverRepository.findByUserId(user.getId())).thenReturn(Optional.of(driver));
+        when(uploadTicketService.validateAndConsumeTicket(uploadId, user, UploadPurpose.LICENSE_DOCUMENT))
+                .thenReturn(licenseTicket(uploadId, user));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DriverResponse response = driverService.updateMe(user.getEmail(), request(uploadId, newExpiry));
+
+        assertThat(driver.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(driver.getLicenseExpiryDate()).isEqualTo(newExpiry);
+        assertThat(driver.getLicenseDocumentKey()).isEqualTo("licenseKey");
+        assertThat(response.verificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(response.licenseExpiryDate()).isEqualTo(newExpiry);
+        assertThat(response.licenseDocumentFileName()).isEqualTo("license.pdf");
+        verify(fileStorage).delete("oldLicenseKey");
+    }
+
+    @Test
+    void updateMe_verifiedDriverChangingIdentity_shouldThrowProfileLocked() {
         User user = driverUser();
         Driver driver = driver(user, VerificationStatus.VERIFIED);
         driver.setLicenseDocumentUrl("https://utfs.io/f/licenseKey");
-        driver.setLicenseDocumentKey("licenseKey");
+        DriverRequest changedIdentity = new DriverRequest(
+                "Different Name", "+8801700000000", LocalDate.of(1990, 1, 1),
+                "Dhaka", "DL-123", LocalDate.of(2030, 1, 1),
+                null, null
+        );
 
         when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
         when(driverRepository.findByUserId(user.getId())).thenReturn(Optional.of(driver));
 
         ConflictException exception = catchThrowableOfType(
-                () -> driverService.updateMe(user.getEmail(), request(UUID.randomUUID())),
+                () -> driverService.updateMe(user.getEmail(), changedIdentity),
                 ConflictException.class
         );
 
         assertThat(exception).isNotNull();
         assertThat(exception.getCode()).isEqualTo("PROFILE_LOCKED");
-
         verify(uploadTicketService, never()).validateAndConsumeTicket(any(), any(), any());
     }
 
@@ -246,9 +275,13 @@ class DriverServiceTest {
     }
 
     private DriverRequest request(UUID licenseUploadId) {
+        return request(licenseUploadId, LocalDate.of(2030, 1, 1));
+    }
+
+    private DriverRequest request(UUID licenseUploadId, LocalDate expiryDate) {
         return new DriverRequest(
                 "Tony Stark", "+8801700000000", LocalDate.of(1990, 1, 1),
-                "Dhaka", "DL-123", LocalDate.of(2030, 1, 1),
+                "Dhaka", "DL-123", expiryDate,
                 null, licenseUploadId
         );
     }

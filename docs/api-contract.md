@@ -299,7 +299,7 @@ A driver is a profile, normally linked to a user account with role `DRIVER` (sel
 ### Verification lifecycle
 `INCOMPLETE` (registered as driver, profile not submitted) → driver submits → `PENDING` → admin verifies → `VERIFIED`, or admin rejects → `REJECTED` (with a reason) → driver edits and resubmits → `PENDING`.
 - A driver may edit all fields while `INCOMPLETE`, `PENDING` or `REJECTED`. Saving sets `PENDING`, sets `submittedAt`, and clears `rejectionReason`.
-- While `VERIFIED`, a driver may change only `phone`, `address` and the profile picture. Attempting to change anything else (including the license number, license expiry date or the license document) returns 409 `PROFILE_LOCKED`. Only an admin can change the locked fields, for example to record a renewed license.
+- While `VERIFIED`, a driver may change `phone`, `address`, the profile picture, `licenseExpiryDate` and `licenseDocumentUploadId` (including the license document). These updates keep the driver `VERIFIED`; they do not restart verification. Attempting to change `fullName`, `dateOfBirth` or `licenseNumber` returns 409 `PROFILE_LOCKED`. Only an admin can change those locked identity fields.
 - Only `VERIFIED` drivers can be assigned to vehicles. Rejecting a `VERIFIED` driver unassigns them.
 
 ### Driver object
@@ -336,7 +336,7 @@ Write body (driver and admin): `fullName`, `phone`, `dateOfBirth`, `address`, `l
 
 ### PUT /api/drivers/me — DRIVER
 Complete or update the own profile. All write-body fields are required except the two upload ids when that file already exists. `email` cannot be changed.
-- **200** driver object (status `PENDING` unless the driver was `VERIFIED`, see lifecycle)
+- **200** driver object (status `PENDING` unless the driver was `VERIFIED`; a verified driver stays `VERIFIED`, including after renewing the license expiry date or document)
 - **400** validation error (including missing profile picture, missing license document, under 18, or `UPLOAD_INVALID`)
 - **401**, **403**
 - **409** `DUPLICATE_LICENSE_NUMBER`, `PROFILE_LOCKED`
@@ -601,7 +601,7 @@ Allowed origins come from env var `CORS_ALLOWED_ORIGINS` (comma-separated). Allo
 1. Registering with the "I am a driver" box checked creates a DRIVER and lands on the driver profile form; unchecked creates a USER and lands on the vehicle list.
 2. A driver cannot submit the profile without a profile picture, a driving license document (PDF, JPEG or PNG), date of birth (18+), address, phone and a unique license number; both files upload from Flutter and their URLs are stored.
 3. After submission the driver sees "pending verification". The admin sees pending drivers, can open all their data including the license document, and verify or reject with a reason; a rejected driver sees the reason, can edit and resubmit.
-4. A verified driver can edit only phone, address and picture; changing the license number, license expiry or license document is rejected with `PROFILE_LOCKED`.
+4. A verified driver can edit phone, address, picture, license expiry date and license document; changing the full name, date of birth or license number is rejected with `PROFILE_LOCKED`. Renewing the license keeps the driver verified.
 5. USER and DRIVER cannot create, update or delete vehicles, documents or maintenance (403 from the API, controls hidden in the UI). A DRIVER can read only their assigned vehicle; any other vehicle returns 403.
 6. The admin's add/edit vehicle form has a driver dropdown of verified drivers plus "None"; assignment rule violations show clear messages.
 7. Deleting a user or driver revokes access immediately (the next request returns 401).

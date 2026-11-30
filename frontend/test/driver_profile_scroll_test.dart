@@ -46,6 +46,22 @@ class _IncompleteDriverApiService extends DriverApiService {
   Future<Driver> getMe() async => driver;
 }
 
+class _VerifiedDriverApiService extends DriverApiService {
+  _VerifiedDriverApiService({required this.driver});
+
+  final Driver driver;
+  Map<String, dynamic>? lastUpdate;
+
+  @override
+  Future<Driver> getMe() async => driver;
+
+  @override
+  Future<Driver> updateMe(Map<String, dynamic> data) async {
+    lastUpdate = Map<String, dynamic>.from(data);
+    return driver;
+  }
+}
+
 Widget _createTestWidget({DriverApiService? apiService}) {
   final auth = AuthProvider();
   final router = GoRouter(
@@ -138,4 +154,55 @@ void main() {
     expect(find.text('Driving license document (Required)'), findsOneWidget);
     expect(find.text('PDF, JPEG, or PNG up to 5 MB'), findsWidgets);
   });
+
+  testWidgets(
+    'verified driver can renew the license expiry date and document',
+    (tester) async {
+      final apiService = _VerifiedDriverApiService(
+        driver: const Driver(
+          id: 9,
+          fullName: 'Happy Hogan',
+          phone: '+8801700000000',
+          email: 'happy@example.com',
+          dateOfBirth: '1990-01-01',
+          address: '12 Airport Road, Dhaka',
+          licenseNumber: 'DL-12345',
+          licenseExpiryDate: '2028-01-01',
+          licenseExpiryStatus: 'VALID',
+          licenseDocumentUrl: 'https://example.com/license.pdf',
+          licenseDocumentFileName: 'license.pdf',
+          licenseDocumentContentType: 'application/pdf',
+          profilePictureUrl: 'https://example.com/profile.png',
+          verificationStatus: 'VERIFIED',
+        ),
+      );
+
+      await tester.pumpWidget(_createTestWidget(apiService: apiService));
+      await tester.pumpAndSettle();
+
+      final expiryField = find.byKey(
+        const Key('driver-profile-license-expiry-field'),
+      );
+      expect(expiryField, findsOneWidget);
+      expect(
+        find.byKey(const Key('driver-profile-license-upload')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('driver-profile-address-field')),
+        findsOneWidget,
+      );
+      expect(find.text('Locked while verified'), findsNothing);
+
+      tester.widget<TextFormField>(expiryField).controller!.text = '2032-06-30';
+      await tester.ensureVisible(find.text('Save Changes'));
+      await tester.tap(find.text('Save Changes'));
+      await tester.pumpAndSettle();
+
+      expect(apiService.lastUpdate, isNotNull);
+      expect(apiService.lastUpdate!['licenseExpiryDate'], '2032-06-30');
+      expect(apiService.lastUpdate!['licenseNumber'], 'DL-12345');
+      expect(apiService.lastUpdate!['address'], '12 Airport Road, Dhaka');
+    },
+  );
 }

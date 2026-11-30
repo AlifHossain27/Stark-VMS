@@ -180,8 +180,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
       });
       AppToast.success(
         context,
-        'Profile submitted successfully!',
-        title: 'Profile submitted',
+        driver.isVerified
+            ? 'Your profile changes have been saved.'
+            : 'Profile submitted successfully!',
+        title: driver.isVerified ? 'Profile updated' : 'Profile submitted',
       );
     }
   }
@@ -594,10 +596,11 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             const SizedBox(height: AppSpacing.s20),
           ],
 
-          // Locked Fields + Editable Fields (Phone, Address, Photo)
+          // Locked identity fields + editable contact and license renewal fields
           SectionCard(
             title: 'Personal & Contact Information',
-            helperText: 'Only phone, address, and profile picture can be changed while verified.',
+            helperText:
+                'Phone, address, profile picture and license expiry date can be changed while verified.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -671,15 +674,37 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                         ),
                         const SizedBox(height: AppSpacing.s16),
                         pair(
-                          InfoTile(
-                            label: 'License Expiry',
-                            value: driver.licenseExpiryDate ?? '—',
-                            isLocked: true,
-                            trailing: driver.licenseExpiryStatus != null
-                                ? ExpiryBadge(
-                                    status: driver.licenseExpiryStatus!,
-                                  )
-                                : null,
+                          TextFormField(
+                            key: const Key(
+                              'driver-profile-license-expiry-field',
+                            ),
+                            controller: _licenseExpiryController,
+                            readOnly: true,
+                            onTap: () => _selectDate(
+                              context,
+                              _licenseExpiryController,
+                              isDateOfBirth: false,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'License Expiry Date (Editable)',
+                              hintText: 'YYYY-MM-DD',
+                              prefixIcon: const Icon(
+                                Icons.event_available_outlined,
+                                size: 20,
+                              ),
+                              suffixIcon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 18,
+                              ),
+                              errorText:
+                                  provider.fieldErrors['licenseExpiryDate'],
+                            ),
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'License expiry date is required';
+                              }
+                              return null;
+                            },
                           ),
                           TextFormField(
                             controller: _phoneController,
@@ -708,20 +733,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.s16),
-                TextFormField(
+                _buildAddressField(
                   controller: _addressController,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: 'Address (Editable)',
-                    prefixIcon: const Icon(Icons.home_outlined, size: 20),
-                    errorText: provider.fieldErrors['address'],
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Address is required';
-                    }
-                    return null;
-                  },
+                  errorText: provider.fieldErrors['address'],
                 ),
                 const SizedBox(height: AppSpacing.s24),
                 Align(
@@ -750,9 +764,32 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           SectionCard(
             title: 'Driving license document',
             helperText:
-                'Locked while verified. Only an administrator can replace it.',
+                'Upload a clear replacement when your license is renewed. The current file stays until the new upload completes.',
             icon: Icons.description_outlined,
-            child: _buildLicenseDocumentSummary(driver, locked: true),
+            child: UploadField(
+              key: const Key('driver-profile-license-upload'),
+              label: 'Driving license document (PDF, JPEG or PNG)',
+              purpose: UploadPurpose.licenseDocument,
+              initialFileUrl: driver.licenseDocumentUrl,
+              initialFileName: driver.licenseDocumentFileName,
+              showRemove: false,
+              errorText: provider.fieldErrors['licenseDocumentUploadId'],
+              onUploadingStateChanged: (uploading) =>
+                  setState(() => _isUploadingLicenseDocument = uploading),
+              onUploaded: (result) {
+                setState(() {
+                  _newLicenseDocumentUploadId = result?.uploadId;
+                });
+              },
+              onOpen:
+                  driver.licenseDocumentUrl != null &&
+                      driver.licenseDocumentUrl!.isNotEmpty
+                  ? () => DocumentLinkButton.open(
+                      context,
+                      driver.licenseDocumentUrl,
+                    )
+                  : null,
+            ),
           ),
         ],
       ),
@@ -892,21 +929,9 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.s16),
-                TextFormField(
+                _buildAddressField(
                   controller: _addressController,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: 'Residential Address',
-                    hintText: 'House, Road, City',
-                    prefixIcon: const Icon(Icons.home_outlined, size: 20),
-                    errorText: provider.fieldErrors['address'],
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Address is required';
-                    }
-                    return null;
-                  },
+                  errorText: provider.fieldErrors['address'],
                 ),
               ],
             ),
@@ -1078,6 +1103,33 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildAddressField({
+    required TextEditingController controller,
+    required String? errorText,
+  }) {
+    return TextFormField(
+      key: const Key('driver-profile-address-field'),
+      controller: controller,
+      keyboardType: TextInputType.streetAddress,
+      textInputAction: TextInputAction.newline,
+      minLines: 2,
+      maxLines: 3,
+      decoration: InputDecoration(
+        labelText: 'Residential Address',
+        hintText: 'House, Road, City',
+        alignLabelWithHint: true,
+        prefixIcon: const Icon(Icons.home_outlined, size: 20),
+        errorText: errorText,
+      ),
+      validator: (val) {
+        final text = val?.trim() ?? '';
+        if (text.isEmpty) return 'Address is required';
+        if (text.length > 255) return 'Address cannot exceed 255 characters';
+        return null;
+      },
     );
   }
 

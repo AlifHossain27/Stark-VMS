@@ -122,7 +122,7 @@ Maintenance is the **service history** of a vehicle: a log of work that has alre
 - Only VERIFIED drivers with an unexpired license can be assigned, and not to an INACTIVE vehicle.
 - Setting a vehicle INACTIVE, or rejecting a driver, clears the assignment.
 - A driver who is assigned cannot be deleted until unassigned. Deleting a driver also deletes their user account.
-- A verified driver can edit only phone, address and profile picture; only an admin changes the rest (including the license number, license expiry and license document).
+- A verified driver can edit phone, address, profile picture, license expiry date and license document; only an admin changes the locked identity fields (full name, date of birth and license number). Renewing the license keeps the driver verified.
 - Every driver has a profile picture and a driving license document.
 - Deleting a vehicle deletes its documents (stored files, best effort) and maintenance records.
 - Each vehicle has at most one document per named type; renew by updating with a new file.

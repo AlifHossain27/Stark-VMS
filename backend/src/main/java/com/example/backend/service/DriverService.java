@@ -111,13 +111,13 @@ public class DriverService {
 
         driver.setPhone(request.phone().trim());
         driver.setAddress(request.address().trim());
+        driver.setLicenseExpiryDate(request.licenseExpiryDate());
 
         if (!wasVerified) {
             String newFullName = request.fullName().trim();
             driver.setFullName(newFullName);
             driver.setDateOfBirth(request.dateOfBirth());
             driver.setLicenseNumber(normalizedLicense);
-            driver.setLicenseExpiryDate(request.licenseExpiryDate());
 
             if (!Objects.equals(user.getFullName(), newFullName)) {
                 user.setFullName(newFullName);
@@ -421,13 +421,12 @@ public class DriverService {
         boolean nameChanged = !Objects.equals(existingName, newName);
         boolean dobChanged = !Objects.equals(driver.getDateOfBirth(), request.dateOfBirth());
         boolean licenseChanged = !Objects.equals(existingLicense, newLicense);
-        boolean expiryChanged = !Objects.equals(driver.getLicenseExpiryDate(), request.licenseExpiryDate());
-        boolean licenseDocumentChanged = request.licenseDocumentUploadId() != null;
 
-        if (nameChanged || dobChanged || licenseChanged || expiryChanged || licenseDocumentChanged) {
+        if (nameChanged || dobChanged || licenseChanged) {
             throw new ConflictException(
                     "PROFILE_LOCKED",
-                    "Verified drivers can only update phone, address, and profile picture"
+                    "Verified drivers can only update phone, address, profile picture, "
+                            + "license expiry date and license document"
             );
         }
     }
