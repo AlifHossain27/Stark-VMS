@@ -53,7 +53,13 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<VehicleDetailProvider>().loadAll(widget.vehicleId);
+      final provider = context.read<VehicleDetailProvider>();
+      // USER may only see the overview, so do not fetch the locked sections.
+      if (context.read<AuthProvider>().isUser) {
+        provider.loadVehicle(widget.vehicleId);
+      } else {
+        provider.loadAll(widget.vehicleId);
+      }
     });
   }
 
@@ -163,6 +169,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
     final provider = context.watch<VehicleDetailProvider>();
     final auth = context.watch<AuthProvider>();
     final isAdmin = auth.isAdmin && !widget.readOnly;
+    final isUserOnly = auth.isUser;
 
     if (provider.isLoadingVehicle && provider.vehicle == null) {
       return const Center(child: SkeletonCard(height: 400));
@@ -322,91 +329,128 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final isScrollable = constraints.maxWidth < 600;
-                    return TabBar(
-                      controller: _tabController,
-                      isScrollable: isScrollable,
-                      tabAlignment: isScrollable
-                          ? TabAlignment.start
-                          : TabAlignment.fill,
-                      labelColor: AppColors.primary,
-                      unselectedLabelColor: AppColors.textSecondary,
-                      indicatorColor: AppColors.primary,
-                      indicatorWeight: 3,
-                      labelStyle: AppTextStyles.labelLarge,
-                      tabs: [
-                        const Tab(text: 'Overview'),
-                        Tab(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('Documents'),
-                              if (provider.documents.isNotEmpty) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
+                    return AbsorbPointer(
+                      absorbing: isUserOnly,
+                      child: TabBar(
+                        controller: _tabController,
+                        isScrollable: isScrollable,
+                        tabAlignment: isScrollable
+                            ? TabAlignment.start
+                            : TabAlignment.fill,
+                        labelColor: AppColors.primary,
+                        unselectedLabelColor: AppColors.textSecondary,
+                        indicatorColor: AppColors.primary,
+                        indicatorWeight: 3,
+                        labelStyle: AppTextStyles.labelLarge,
+                        tabs: [
+                          const Tab(text: 'Overview'),
+                          Tab(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isUserOnly) ...[
+                                  const Icon(
+                                    Icons.lock_outline,
+                                    size: AppSpacing.s16,
+                                    color: AppColors.textSecondary,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: Text(
-                                    '${provider.documents.length}',
-                                    style: TextStyle(
-                                      fontSize: AppTextStyles.label.fontSize,
-                                      fontWeight: FontWeight.bold,
+                                  const SizedBox(width: AppSpacing.s8),
+                                ],
+                                const Text('Documents'),
+                                if (!isUserOnly &&
+                                    provider.documents.isNotEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${provider.documents.length}',
+                                      style: TextStyle(
+                                        fontSize: AppTextStyles.label.fontSize,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        Tab(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('Maintenance'),
-                              if (provider.maintenanceSummary != null &&
-                                  provider.maintenanceSummary!.recordCount >
-                                      0) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
+                          Tab(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isUserOnly) ...[
+                                  const Icon(
+                                    Icons.lock_outline,
+                                    size: AppSpacing.s16,
+                                    color: AppColors.textSecondary,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: Text(
-                                    '${provider.maintenanceSummary!.recordCount}',
-                                    style: TextStyle(
-                                      fontSize: AppTextStyles.label.fontSize,
-                                      fontWeight: FontWeight.bold,
+                                  const SizedBox(width: AppSpacing.s8),
+                                ],
+                                const Text('Maintenance'),
+                                if (!isUserOnly &&
+                                    provider.maintenanceSummary != null &&
+                                    provider.maintenanceSummary!.recordCount >
+                                        0) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${provider.maintenanceSummary!.recordCount}',
+                                      style: TextStyle(
+                                        fontSize: AppTextStyles.label.fontSize,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     );
                   },
                 ),
               ),
+              if (isUserOnly)
+                Padding(
+                  key: const Key('vehicle-detail-tabs-locked-notice'),
+                  padding: const EdgeInsets.only(top: AppSpacing.s8),
+                  child: Text(
+                    'Documents and maintenance are locked for your role.',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.xl),
 
               // Tab View Content
               AnimatedBuilder(
                 animation: _tabController,
                 builder: (context, _) {
-                  switch (_tabController.index) {
+                  final activeTab = isUserOnly ? 0 : _tabController.index;
+                  switch (activeTab) {
                     case 0:
                       return _buildOverviewTab(vehicle, isAdmin);
                     case 1:
@@ -578,6 +622,7 @@ class _VehicleDetailViewState extends State<VehicleDetailView>
       icon: Icons.person_outline_rounded,
       trailing: isAdmin
           ? TextButton.icon(
+              key: const Key('vehicle-detail-driver-profile-button'),
               onPressed: () => context.go('/drivers/${driver.id}'),
               icon: const Icon(Icons.open_in_new_rounded, size: 16),
               label: const Text('Profile'),

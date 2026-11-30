@@ -307,6 +307,64 @@ void main() {
     expect(find.byKey(const Key('vehicle-detail-edit-button')), findsNothing);
   });
 
+  testWidgets('USER vehicle detail keeps documents and maintenance locked', (
+    tester,
+  ) async {
+    const document = VehicleDocument(
+      id: 11,
+      vehicleId: 12,
+      vehicleNumber: 'DHAKA-GA-11-2233',
+      documentType: 'INSURANCE',
+      documentNumber: 'INS-2026-0001',
+      expiryDate: '2026-12-31',
+      expiryStatus: 'VALID',
+      fileName: 'insurance.pdf',
+      fileSize: 204800,
+      contentType: 'application/pdf',
+      fileUrl: 'https://example.com/insurance.pdf',
+      uploadedByName: 'Tony Stark',
+    );
+    const record = MaintenanceRecord(
+      id: 21,
+      vehicleId: 12,
+      vehicleNumber: 'DHAKA-GA-11-2233',
+      serviceDate: '2026-10-01',
+      maintenanceType: 'ROUTINE_SERVICE',
+      cost: 15000,
+      workshop: 'Stark Motors',
+    );
+    final provider = _provider(
+      vehicle: _redactedVehicle(),
+      documents: const [document],
+      records: const [record],
+    );
+
+    await tester.pumpWidget(_createApp(provider: provider, role: 'USER'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('vehicle-detail-tabs-locked-notice')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
+    expect(provider.documents, isEmpty);
+    expect(provider.maintenanceRecords, isEmpty);
+    expect(
+      find.byKey(const Key('vehicle-detail-driver-profile-button')),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Documents'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('VEHICLE ID'), findsOneWidget);
+    expect(find.text('INS-2026-0001'), findsNothing);
+
+    await tester.tap(find.text('Maintenance'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('VEHICLE ID'), findsOneWidget);
+    expect(find.text('Stark Motors'), findsNothing);
+  });
+
   testWidgets(
     'editing a document sends the contract fields and closes the panel',
     (tester) async {
