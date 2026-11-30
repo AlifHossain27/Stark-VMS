@@ -188,10 +188,18 @@ void main() {
         find.byKey(const Key('driver-profile-license-upload')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('driver-profile-address-field')),
-        findsOneWidget,
+      final addressField = find.byKey(
+        const Key('driver-profile-address-field'),
       );
+      expect(addressField, findsOneWidget);
+      final address = tester.widget<TextField>(
+        find.descendant(
+          of: addressField,
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(address.minLines, isNull);
+      expect(address.maxLines, 2);
       expect(find.text('Locked while verified'), findsNothing);
 
       tester.widget<TextFormField>(expiryField).controller!.text = '2032-06-30';

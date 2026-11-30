@@ -1115,8 +1115,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
       controller: controller,
       keyboardType: TextInputType.streetAddress,
       textInputAction: TextInputAction.newline,
-      minLines: 2,
-      maxLines: 3,
+      maxLines: 2,
       decoration: InputDecoration(
         labelText: 'Residential Address',
         hintText: 'House, Road, City',
