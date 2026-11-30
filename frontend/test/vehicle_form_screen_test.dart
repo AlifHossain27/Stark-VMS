@@ -88,6 +88,32 @@ void main() {
       expect(find.text('Company is required'), findsOneWidget);
     });
 
+    testWidgets('vehicle number allows 3-30 characters', (tester) async {
+      await tester.pumpWidget(createFormTestWidget());
+      await tester.pumpAndSettle();
+
+      final fieldFinder = find.byKey(const Key('vehicle-number-field'));
+
+      for (final value in ['ABC', 'A' * 30]) {
+        await tester.enterText(fieldFinder, value);
+        await tester.pump();
+        final field = tester.state<FormFieldState<String>>(fieldFinder);
+        final isValid = field.validate();
+        await tester.pump();
+        expect(isValid, isTrue, reason: '$value should be valid');
+      }
+
+      for (final value in ['AB', 'A' * 31]) {
+        await tester.enterText(fieldFinder, value);
+        await tester.pump();
+        final field = tester.state<FormFieldState<String>>(fieldFinder);
+        final isValid = field.validate();
+        await tester.pump();
+        expect(isValid, isFalse, reason: '$value should be invalid');
+        expect(find.text('Must be between 3 and 30 characters'), findsOneWidget);
+      }
+    });
+
     testWidgets('pre-populates fields in Edit mode', (tester) async {
       const existing = Vehicle(
         id: 5,

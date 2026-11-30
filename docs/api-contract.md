@@ -183,7 +183,7 @@ Any endpoint that accepts an `uploadId` returns **400** `UPLOAD_INVALID` if it i
 | `id` | `id` | number | read-only |
 | `brand` | `brand` | string | required, max 50 |
 | `model` | `model` | string | required, max 50 |
-| `vehicleNumber` | `vehicle_number` | string | required, 3-20 chars, trimmed, stored UPPERCASE, **unique** (case-insensitive) |
+| `vehicleNumber` | `vehicle_number` | string | required, 3-30 chars, trimmed, stored UPPERCASE, **unique** (case-insensitive) |
 | `company` | `company` | string | required, max 100 |
 | `vehicleType` | `vehicle_type` | string (enum) | required: `CAR`, `VAN`, `TRUCK`, `BUS`, `MOTORCYCLE`, `OTHER` |
 | `status` | `status` | string (enum) | `ACTIVE`, `INACTIVE`, `MAINTENANCE`; defaults to `ACTIVE` on create |

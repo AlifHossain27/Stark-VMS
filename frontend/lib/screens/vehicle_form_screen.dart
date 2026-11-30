@@ -454,8 +454,8 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                                     return 'Vehicle number is required';
                                   }
                                   if (v.trim().length < 3 ||
-                                      v.trim().length > 20) {
-                                    return 'Must be between 3 and 20 characters';
+                                      v.trim().length > 30) {
+                                    return 'Must be between 3 and 30 characters';
                                   }
                                   return null;
                                 },
